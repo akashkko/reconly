@@ -57,6 +57,9 @@ export function NewReconciliationPage() {
   const [step, setStep] = useState<1 | 2>(1);
   const [dateWindow, setDateWindow] = useState('7');
   const [amountTolerance, setAmountTolerance] = useState('0.00');
+  const [periodLabel, setPeriodLabel] = useState(() => new Date().toISOString().slice(0, 7));
+  const [periodStart, setPeriodStart] = useState('');
+  const [periodEnd, setPeriodEnd] = useState('');
   const [runState, setRunState] = useState<RunState>({ running: false, error: '', errors: [] });
 
   const invoiceBatch = invoice.upload.batch;
@@ -92,6 +95,15 @@ export function NewReconciliationPage() {
       return;
     }
 
+    if (periodStart && periodEnd && periodStart > periodEnd) {
+      setRunState({
+        running: false,
+        error: 'Period start must be earlier than or equal to period end.',
+        errors: [],
+      });
+      return;
+    }
+
     setRunState({ running: true, error: '', errors: [] });
 
     try {
@@ -100,6 +112,9 @@ export function NewReconciliationPage() {
         payment_import_id: paymentBatch.id,
         date_window_days: days,
         amount_tolerance: tolerance,
+        period_label: periodLabel.trim() || undefined,
+        period_start: periodStart || undefined,
+        period_end: periodEnd || undefined,
       });
       navigate(`/reconciliations/${detail.id}`);
     } catch (error) {
@@ -195,6 +210,9 @@ export function NewReconciliationPage() {
               onUpload={() => {
                 void invoice.uploadImport();
               }}
+              onForceUpload={() => {
+                void invoice.uploadImport(true);
+              }}
             />
 
             <FileMappingCard
@@ -215,6 +233,9 @@ export function NewReconciliationPage() {
               onDateFormatChange={payment.setDateFormat}
               onUpload={() => {
                 void payment.uploadImport();
+              }}
+              onForceUpload={() => {
+                void payment.uploadImport(true);
               }}
             />
           </div>
@@ -296,6 +317,52 @@ export function NewReconciliationPage() {
                   </div>
                 </div>
 
+                <div className="space-y-4 rounded-md border border-border bg-secondary/30 p-3">
+                  <div>
+                    <p className="text-[11px] font-medium text-foreground">Period tracking</p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
+                      Label the reporting period so this run can be compared with other periods.
+                      Defaults to the current month when left blank.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)]">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="period-label" className="text-[12px]">
+                        Period label
+                      </Label>
+                      <Input
+                        id="period-label"
+                        value={periodLabel}
+                        onChange={(event) => setPeriodLabel(event.target.value)}
+                        placeholder="2026-11"
+                        maxLength={40}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="period-start" className="text-[12px]">
+                        Start
+                      </Label>
+                      <Input
+                        id="period-start"
+                        type="date"
+                        value={periodStart}
+                        onChange={(event) => setPeriodStart(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="period-end" className="text-[12px]">
+                        End
+                      </Label>
+                      <Input
+                        id="period-end"
+                        type="date"
+                        value={periodEnd}
+                        onChange={(event) => setPeriodEnd(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="rounded-md border border-border bg-secondary/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
                   Matching is deterministic. Reference, supplier, currency, amount and date are
                   checked explicitly. Ambiguous candidates are never auto-approved.
@@ -352,7 +419,13 @@ export function NewReconciliationPage() {
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">Amount tolerance</dt>
-                  <dd className="font-mono tabular-nums">{amountTolerance || '—'}</dd>
+                  <dd className="font-mono tabular-nums">{amountTolerance || '�?"'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted-foreground">Period</dt>
+                  <dd className="font-mono text-[11px] tabular-nums">
+                    {periodLabel || 'Current month'}
+                  </dd>
                 </div>
               </dl>
               <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">

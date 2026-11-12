@@ -16,6 +16,11 @@ pub enum AppError {
     },
     InvalidRequest(String),
     NotFound(String),
+    Conflict {
+        code: &'static str,
+        message: String,
+        details: Option<serde_json::Value>,
+    },
     UnsupportedMediaType(String),
     PayloadTooLarge(String),
     Database(sqlx::Error),
@@ -57,6 +62,11 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, "invalid_request", message, None)
             }
             Self::NotFound(message) => (StatusCode::NOT_FOUND, "not_found", message, None),
+            Self::Conflict {
+                code,
+                message,
+                details,
+            } => (StatusCode::CONFLICT, code, message, details),
             Self::UnsupportedMediaType(message) => (
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "unsupported_media_type",

@@ -4,14 +4,25 @@ import type {
   ApiError,
   ApiErrorDetail,
   ColumnMapping,
+  CreateImportTemplateInput,
   CreateReconciliationInput,
+  ExceptionDetail,
+  ExceptionListQuery,
+  ExceptionListResponse,
+  ExceptionNote,
   FindingsQuery,
   FindingsResponse,
   ImportBatch,
+  ImportHistoryResponse,
   ImportKind,
+  ImportTemplate,
+  ReconciliationComparison,
   ReconciliationDetail,
   ReconciliationListItem,
   ReconciliationListResponse,
+  RecordDetailResponse,
+  SearchQuery,
+  SearchResponse,
 } from '@/types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
@@ -144,6 +155,7 @@ export async function createImport(
   file: File,
   mapping?: ColumnMapping,
   dateFormat?: string,
+  forceDuplicate = false,
 ): Promise<ImportBatch> {
   const form = new FormData();
   form.append('kind', kind);
@@ -156,6 +168,9 @@ export async function createImport(
   const trimmedDateFormat = dateFormat?.trim();
   if (trimmedDateFormat) {
     form.append('date_format', trimmedDateFormat);
+  }
+  if (forceDuplicate) {
+    form.append('force_duplicate', 'true');
   }
 
   return request<ImportBatch>('/v1/imports', {
@@ -177,11 +192,31 @@ export async function createReconciliation(
   });
 }
 
-export async function listReconciliations(): Promise<ReconciliationListItem[]> {
-  const response = await request<ReconciliationListResponse>('/v1/reconciliations', {
-    headers: JSON_HEADERS,
-  });
+export interface ReconciliationListQuery {
+  period?: string;
+  currency?: string;
+  status?: 'completed' | 'needs_review';
+  page?: number;
+  page_size?: number;
+}
 
+export async function listReconciliationPage(
+  query: ReconciliationListQuery = {},
+): Promise<ReconciliationListResponse> {
+  return request<ReconciliationListResponse>(
+    `/v1/reconciliations${queryString({
+      period: query.period,
+      currency: query.currency,
+      status: query.status,
+      page: query.page,
+      page_size: query.page_size,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function listReconciliations(): Promise<ReconciliationListItem[]> {
+  const response = await listReconciliationPage({ page_size: 100 });
   return Array.isArray(response.items) ? response.items : [];
 }
 
@@ -230,4 +265,206 @@ export async function getFindings(query: FindingsQuery = {}): Promise<FindingsRe
 
 export function exportUrl(id: string): string {
   return buildUrl(`/v1/reconciliations/${encodeURIComponent(id)}/export.csv`);
+}
+
+export type ReportFormat = 'csv' | 'xlsx' | 'pdf';
+export type ReportType =
+  | 'summary'
+  | 'matched'
+  | 'unmatched_invoices'
+  | 'unmatched_payments'
+  | 'amount_discrepancies'
+  | 'duplicates'
+  | 'exceptions';
+
+export interface ReportQuery {
+  format: ReportFormat;
+  type: ReportType;
+  currency?: string;
+  supplier?: string;
+  status?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+export function reportUrl(id: string, query: ReportQuery): string {
+  return buildUrl(
+    `/v1/reconciliations/${encodeURIComponent(id)}/report${queryString({
+      format: query.format,
+      type: query.type,
+      currency: query.currency,
+      supplier: query.supplier,
+      status: query.status,
+      date_from: query.date_from,
+      date_to: query.date_to,
+    })}`,
+  );
+}
+
+export async function searchRecords(query: SearchQuery): Promise<SearchResponse> {
+  return request<SearchResponse>(
+    `/v1/search${queryString({
+      q: query.q,
+      types: query.types,
+      status: query.status,
+      discrepancy_type: query.discrepancy_type,
+      supplier: query.supplier,
+      currency: query.currency,
+      date_from: query.date_from,
+      date_to: query.date_to,
+      min_amount: query.min_amount,
+      max_amount: query.max_amount,
+      invoice_number: query.invoice_number,
+      payment_reference: query.payment_reference,
+      period: query.period,
+      sort: query.sort,
+      page: query.page,
+      page_size: query.page_size,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function getRecordDetail(
+  recordType: 'invoice' | 'payment',
+  id: string,
+): Promise<RecordDetailResponse> {
+  return request<RecordDetailResponse>(
+    `/v1/records/${recordType}/${encodeURIComponent(id)}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function listExceptions(
+  query: ExceptionListQuery = {},
+): Promise<ExceptionListResponse> {
+  return request<ExceptionListResponse>(
+    `/v1/exceptions${queryString({
+      status: query.status,
+      exception_type: query.exception_type,
+      supplier: query.supplier,
+      currency: query.currency,
+      q: query.q,
+      period: query.period,
+      date_from: query.date_from,
+      date_to: query.date_to,
+      sort: query.sort,
+      page: query.page,
+      page_size: query.page_size,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function getException(id: string): Promise<ExceptionDetail> {
+  return request<ExceptionDetail>(`/v1/exceptions/${encodeURIComponent(id)}`, {
+    headers: JSON_HEADERS,
+  });
+}
+
+export async function updateExceptionStatus(
+  id: string,
+  input: { status: string; note?: string; resolution?: string },
+): Promise<ExceptionDetail> {
+  return request<ExceptionDetail>(`/v1/exceptions/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    headers: {
+      ...JSON_HEADERS,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function addExceptionNote(id: string, body: string): Promise<ExceptionNote> {
+  return request<ExceptionNote>(`/v1/exceptions/${encodeURIComponent(id)}/notes`, {
+    method: 'POST',
+    headers: {
+      ...JSON_HEADERS,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function listImportTemplates(kind?: ImportKind): Promise<ImportTemplate[]> {
+  return request<ImportTemplate[]>(`/v1/import-templates${queryString({ kind })}`, {
+    headers: JSON_HEADERS,
+  });
+}
+
+export async function createImportTemplate(
+  input: CreateImportTemplateInput,
+): Promise<ImportTemplate> {
+  return request<ImportTemplate>('/v1/import-templates', {
+    method: 'POST',
+    headers: {
+      ...JSON_HEADERS,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateImportTemplate(
+  id: string,
+  input: Omit<CreateImportTemplateInput, 'kind'>,
+): Promise<ImportTemplate> {
+  return request<ImportTemplate>(`/v1/import-templates/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: {
+      ...JSON_HEADERS,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteImportTemplate(id: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(`/v1/import-templates/${encodeURIComponent(id)}`), {
+      method: 'DELETE',
+      headers: JSON_HEADERS,
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      'Could not reach the Reconly API. Check that the service is running and try again.',
+      'network_error',
+    );
+  }
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+}
+
+export async function listImports(query: {
+  kind?: ImportKind;
+  page?: number;
+  page_size?: number;
+} = {}): Promise<ImportHistoryResponse> {
+  return request<ImportHistoryResponse>(
+    `/v1/imports${queryString({
+      kind: query.kind,
+      page: query.page,
+      page_size: query.page_size,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function compareReconciliations(input: {
+  base: string;
+  compare: string;
+  currency?: string;
+}): Promise<ReconciliationComparison> {
+  return request<ReconciliationComparison>(
+    `/v1/reconciliations/compare${queryString({
+      base: input.base,
+      compare: input.compare,
+      currency: input.currency,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
 }

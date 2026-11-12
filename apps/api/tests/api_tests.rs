@@ -696,3 +696,271 @@ async fn malformed_http_inputs_use_the_json_error_envelope(pool: PgPool) {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "body: {body}");
     assert_eq!(body["error"]["code"], "validation_failed");
 }
+
+async fn send_json(pool: &PgPool, method: &str, uri: &str, payload: Value) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(payload.to_string()))
+        .expect("request");
+    let response = app(test_state(pool.clone(), 1_000))
+        .oneshot(request)
+        .await
+        .expect("response");
+    let status = response.status();
+    (status, response_json(response).await)
+}
+
+async fn get_bytes(pool: &PgPool, uri: &str) -> (StatusCode, String, Vec<u8>) {
+    let response = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("response body")
+        .to_bytes()
+        .to_vec();
+    (status, content_type, bytes)
+}
+
+async fn seed_reconciliation(pool: &PgPool) -> (String, String) {
+    let (invoice_status, invoice) = upload(pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(invoice_status, StatusCode::CREATED, "body: {invoice}");
+    let (payment_status, payment) = upload(pool, "payment", "payments.csv", PAYMENTS, None).await;
+    assert_eq!(payment_status, StatusCode::CREATED, "body: {payment}");
+    let invoice_id = invoice["id"].as_str().expect("invoice id");
+    let payment_id = payment["id"].as_str().expect("payment id");
+    let (status, detail) = create_reconciliation(pool, invoice_id, payment_id, Some("0.00")).await;
+    assert_eq!(status, StatusCode::CREATED, "body: {detail}");
+    (
+        detail["id"]
+            .as_str()
+            .expect("reconciliation id")
+            .to_string(),
+        invoice_id.to_string(),
+    )
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn search_and_record_detail_cover_invoices_exceptions_and_currency(pool: PgPool) {
+    let (_, _) = seed_reconciliation(&pool).await;
+
+    let (status, search) = get_json(&pool, "/api/v1/search?q=INV-1001&types=invoice").await;
+    assert_eq!(status, StatusCode::OK, "body: {search}");
+    assert!(search["total"].as_i64().unwrap_or_default() >= 1);
+    let item = &search["items"][0];
+    assert_eq!(item["record_type"], "invoice");
+    assert_eq!(item["reference"], "INV-1001");
+    assert_eq!(item["currency"], "MYR");
+
+    let invoice_id = item["id"].as_str().expect("invoice id");
+    let (status, record) = get_json(&pool, &format!("/api/v1/records/invoice/{invoice_id}")).await;
+    assert_eq!(status, StatusCode::OK, "body: {record}");
+    assert_eq!(record["invoice"]["invoice_number"], "INV-1001");
+    assert_eq!(record["invoice"]["currency"], "MYR");
+    assert!(!record["related_results"].as_array().unwrap().is_empty());
+
+    let (status, exceptions) = get_json(&pool, "/api/v1/search?types=exception").await;
+    assert_eq!(status, StatusCode::OK, "body: {exceptions}");
+    assert!(exceptions["total"].as_i64().unwrap_or_default() >= 1);
+    assert_eq!(exceptions["items"][0]["record_type"], "exception");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn exception_workflow_records_notes_and_status_history(pool: PgPool) {
+    let (_, _) = seed_reconciliation(&pool).await;
+    let (status, list) = get_json(&pool, "/api/v1/exceptions?page_size=10").await;
+    assert_eq!(status, StatusCode::OK, "body: {list}");
+    assert!(list["total"].as_i64().unwrap_or_default() >= 1);
+    let period = list["items"][0]["period_label"]
+        .as_str()
+        .expect("period label");
+    let (status, by_period) = get_json(
+        &pool,
+        &format!("/api/v1/exceptions?period={period}&status=open"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {by_period}");
+    assert!(by_period["total"].as_i64().unwrap_or_default() >= 1);
+    let id = list["items"][0]["id"].as_str().expect("exception id");
+
+    let (status, note) = send_json(
+        &pool,
+        "POST",
+        &format!("/api/v1/exceptions/{id}/notes"),
+        json!({"body": "Checking the payment advice."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {note}");
+    assert_eq!(note["body"], "Checking the payment advice.");
+
+    let (status, updated) = send_json(
+        &pool,
+        "PATCH",
+        &format!("/api/v1/exceptions/{id}/status"),
+        json!({"status": "under_investigation", "note": "Reviewing documents."}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {updated}");
+    assert_eq!(updated["status"], "under_investigation");
+    assert!(updated["history"].as_array().unwrap().len() >= 2);
+    assert_eq!(updated["notes"].as_array().unwrap().len(), 1);
+
+    let (status, invalid) = send_json(
+        &pool,
+        "PATCH",
+        &format!("/api/v1/exceptions/{id}/status"),
+        json!({"status": "open"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {invalid}");
+    assert_eq!(invalid["status"], "open");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn duplicate_imports_and_templates_are_managed(pool: PgPool) {
+    let (status, first) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(status, StatusCode::CREATED, "body: {first}");
+    let (status, duplicate) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "body: {duplicate}");
+    assert_eq!(duplicate["error"]["code"], "duplicate_import");
+
+    let mapping = json!({
+        "invoice_number": "invoice_number",
+        "supplier_name": "supplier_name",
+        "invoice_date": "invoice_date",
+        "due_date": "due_date",
+        "amount": "amount",
+        "currency": "currency",
+        "purchase_order": "purchase_order"
+    });
+    let (status, created) = send_json(
+        &pool,
+        "POST",
+        "/api/v1/import-templates",
+        json!({"name": "Monthly invoices", "kind": "invoice", "column_mapping": mapping}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {created}");
+    let template_id = created["id"].as_str().expect("template id");
+
+    let (status, templates) = get_json(&pool, "/api/v1/import-templates?kind=invoice").await;
+    assert_eq!(status, StatusCode::OK, "body: {templates}");
+    assert_eq!(templates.as_array().unwrap().len(), 1);
+
+    let (status, updated) = send_json(
+        &pool,
+        "PUT",
+        &format!("/api/v1/import-templates/{template_id}"),
+        json!({"name": "Monthly invoice mapping", "column_mapping": mapping, "date_format": "%d/%m/%Y"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {updated}");
+    assert_eq!(updated["name"], "Monthly invoice mapping");
+
+    let response = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/v1/import-templates/{template_id}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn reports_and_comparisons_generate_all_formats(pool: PgPool) {
+    let (reconciliation_id, _) = seed_reconciliation(&pool).await;
+    let (status, second) = create_reconciliation(
+        &pool,
+        "00000000-0000-0000-0000-000000000000",
+        "00000000-0000-0000-0000-000000000000",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "body: {second}");
+
+    let (status, content_type, body) = get_bytes(
+        &pool,
+        &format!("/api/v1/reconciliations/{reconciliation_id}/report?format=csv&type=summary&currency=MYR"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.contains("text/csv"));
+    assert!(String::from_utf8_lossy(&body).contains("matched_amount"));
+
+    let (status, xlsx_type, xlsx_body) = get_bytes(
+        &pool,
+        &format!("/api/v1/reconciliations/{reconciliation_id}/report?format=xlsx&type=matched&currency=MYR"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(xlsx_type.contains("spreadsheet") && xlsx_body.starts_with(b"PK"));
+
+    let (status, pdf_type, pdf_body) = get_bytes(
+        &pool,
+        &format!("/api/v1/reconciliations/{reconciliation_id}/report?format=pdf&type=exceptions&currency=MYR"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(pdf_type.contains("application/pdf") && pdf_body.starts_with(b"%PDF"));
+
+    let (status, comparison) = get_json(
+        &pool,
+        &format!("/api/v1/reconciliations/compare?base={reconciliation_id}&compare={reconciliation_id}&currency=MYR"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {comparison}");
+    assert_eq!(comparison["currency"], "MYR");
+    assert_eq!(comparison["deltas"]["matched_count"], 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn reconciliation_periods_are_stored_and_filterable(pool: PgPool) {
+    let (invoice_status, invoice) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(invoice_status, StatusCode::CREATED);
+    let (payment_status, payment) = upload(&pool, "payment", "payments.csv", PAYMENTS, None).await;
+    assert_eq!(payment_status, StatusCode::CREATED);
+    let (status, detail) = send_json(
+        &pool,
+        "POST",
+        "/api/v1/reconciliations",
+        json!({
+            "invoice_import_id": invoice["id"],
+            "payment_import_id": payment["id"],
+            "date_window_days": 7,
+            "amount_tolerance": "0.00",
+            "period_label": "2026-08",
+            "period_start": "2026-08-01",
+            "period_end": "2026-08-31"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "body: {detail}");
+    assert_eq!(detail["period_label"], "2026-08");
+
+    let (status, list) =
+        get_json(&pool, "/api/v1/reconciliations?period=2026-08&currency=MYR").await;
+    assert_eq!(status, StatusCode::OK, "body: {list}");
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["items"][0]["period_label"], "2026-08");
+}

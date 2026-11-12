@@ -23,7 +23,15 @@ ambiguous matches. Every finding carries its matching evidence.
    ambiguous candidates.
 5. Use the Home analytics view to track matched value, activity, exceptions and
    monthly performance by currency.
-6. Export an audit-ready CSV with criteria evidence.
+6. Search every invoice, payment, reconciliation, exception and supplier; filter
+   by currency, date, amount, period and status.
+7. Work the exception inbox: assign status, add investigation notes and keep a
+   full audit history.
+8. Reuse import mappings, inspect import history and prevent accidental
+   duplicate uploads with SHA-256 detection.
+9. Track reporting periods and compare two runs side by side.
+10. Download currency-isolated CSV, Excel and PDF reports, or export the
+   audit-ready CSV with criteria evidence.
 
 Money is handled with `rust_decimal` end to end. The default display currency is
 MYR; USD, EUR, INR and GBP are accepted and reconciled independently. In the
@@ -43,6 +51,19 @@ mobile header and favicon.
 ### Review with evidence
 
 ![Reconciliation findings, criteria and record details](docs/assets/reconciliation-detail.png)
+
+### Workflow after the match
+
+The global header search stays available on every screen. Exception records are
+separate from the immutable reconciliation result, so status changes, notes and
+resolutions can be recorded without altering the original evidence. Import
+history exposes row counts and duplicate detection; reusable templates apply
+saved column mappings. Reports cover summaries, matched/unmatched records,
+discrepancies, duplicates and the exception register in CSV, XLSX and PDF.
+
+Reconciliation history supports period/currency/outcome filters and selecting
+two runs for a currency-isolated comparison. No report or comparison combines
+amounts across currencies.
 
 ## Architecture
 
@@ -145,9 +166,10 @@ bash scripts/restore-drill.sh
 ```
 
 Test coverage includes unit and property tests for matching/decimal invariants,
-CSV validation, PostgreSQL-backed API integration tests, analytics aggregation
-and currency-isolation tests, frontend component/unit tests, and a Playwright
-critical-path test. CI runs the same gates, starts the Compose stack, runs the
+CSV validation, PostgreSQL-backed API integration tests, analytics aggregation,
+search, exception workflow, templates, duplicate detection, reports and
+currency-isolation tests, frontend component/unit tests, and a Playwright
+critical-path test covering the Phase 3 workflow. CI runs the same gates, starts the Compose stack, runs the
 browser test, and builds both Docker images.
 
 See [docs/testing/testing-strategy.md](docs/testing/testing-strategy.md) and

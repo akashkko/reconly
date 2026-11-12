@@ -3,6 +3,33 @@
 Newest entries first. Each entry records what changed, verification evidence and
 follow-ups.
 
+## 2026-11-12 - Phase 3 workflow enhancements
+
+### Changed
+
+- Added migration `0003_phase3_workflows.sql`: import history/hash metadata,
+  reconciliation periods, reusable import templates, exception notes/history
+  and trigram search indexes, including backfill of existing findings.
+- Added global search and record detail APIs, exception inbox/detail/workflow,
+  import history/duplicate detection/templates, CSV/XLSX/PDF reports, and
+  currency-isolated period comparison.
+- Added persistent header search, search filters, exception investigation UI,
+  imports/templates UI, reports UI, history filters and comparison pages.
+- Extended the Playwright flow to cover imports, duplicate override, templates,
+  exceptions, reports, comparison and the existing reconciliation journey.
+- Updated API contract, database design, testing strategy, task tracker and
+  progress documentation.
+
+### Verification
+
+- `cargo test --workspace`: 71 tests pass (49 core/unit + 21 API integration +
+  1 exception workflow unit); API tests include search, record detail,
+  exceptions, templates, duplicate detection, periods, reports and comparison.
+- `npm run typecheck`, 56 frontend tests and production build pass.
+- Playwright E2E passes against the rebuilt Compose stack.
+- Migration applied to the local PostgreSQL volume; CSV, XLSX and PDF report
+  downloads verified against real persisted data.
+
 ## 2026-11-12 — Phase 2 hardening, Home analytics and release readiness
 
 ### Audit and correctness

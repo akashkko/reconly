@@ -1,15 +1,20 @@
 use std::io::Cursor;
 
 use axum::{
-    extract::{multipart::MultipartRejection, Multipart, State},
+    extract::{multipart::MultipartRejection, Multipart, Query, State},
     http::StatusCode,
     Json,
 };
+use chrono::{DateTime, Utc};
 use reconciliation_core::csv_import::{
     parse_invoices_csv, parse_payments_csv, ColumnMapping, CsvImportOptions,
 };
 use reconciliation_core::model::{InvoiceRecord, PaymentRecord};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::types::Json as SqlJson;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::db::ImportBatchRow;
@@ -31,6 +36,13 @@ impl ImportKind {
             other => Err(AppError::InvalidRequest(format!(
                 "Import kind must be 'invoice' or 'payment', not '{other}'."
             ))),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Invoice => "invoice",
+            Self::Payment => "payment",
         }
     }
 }
@@ -58,6 +70,7 @@ pub async fn create_import(
     let mut file: Option<(String, Vec<u8>)> = None;
     let mut mapping: Option<ColumnMapping> = None;
     let mut date_format: Option<String> = None;
+    let mut force_duplicate = false;
 
     while let Some(field) = multipart
         .next_field()
@@ -90,6 +103,14 @@ pub async fn create_import(
                 } else {
                     Some(text)
                 };
+            }
+            "force_duplicate" => {
+                let text = field.text().await.map_err(|error| {
+                    AppError::InvalidRequest(format!(
+                        "Duplicate confirmation could not be read: {error}"
+                    ))
+                })?;
+                force_duplicate = matches!(text.trim(), "true" | "1" | "yes");
             }
             "file" => {
                 if let Some(content_type) = field.content_type() {
@@ -137,21 +158,56 @@ pub async fn create_import(
         max_rows: state.max_csv_rows,
     };
     let mapping = mapping.unwrap_or_default();
+    let file_hash = hex_hash(&bytes);
+
+    if !force_duplicate {
+        if let Some((existing_id, existing_filename, existing_created)) =
+            sqlx::query_as::<_, (Uuid, String, DateTime<Utc>)>(
+                "SELECT id, original_filename, created_at
+                 FROM import_batches
+                 WHERE kind = $1 AND file_hash = $2
+                 ORDER BY created_at DESC
+                 LIMIT 1",
+            )
+            .bind(kind.as_str())
+            .bind(&file_hash)
+            .fetch_optional(&state.pool)
+            .await?
+        {
+            return Err(AppError::Conflict {
+                code: "duplicate_import",
+                message:
+                    "This identical CSV file has already been imported. Confirm to import it again."
+                        .to_string(),
+                details: Some(json!({
+                    "existing_import_id": existing_id,
+                    "existing_filename": existing_filename,
+                    "existing_created_at": existing_created,
+                })),
+            });
+        }
+    }
 
     match kind {
         ImportKind::Invoice => {
             let parsed = parse_invoices_csv(Cursor::new(bytes), &options)?;
             reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
-            let row = persist_invoices(&state, &filename, &mapping, &parsed.records).await?;
+            let row =
+                persist_invoices(&state, &filename, &mapping, &file_hash, &parsed.records).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
         ImportKind::Payment => {
             let parsed = parse_payments_csv(Cursor::new(bytes), &options)?;
             reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
-            let row = persist_payments(&state, &filename, &mapping, &parsed.records).await?;
+            let row =
+                persist_payments(&state, &filename, &mapping, &file_hash, &parsed.records).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
     }
+}
+
+fn hex_hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
 }
 
 fn is_csv_content_type(content_type: &str) -> bool {
@@ -199,6 +255,7 @@ async fn persist_invoices(
     state: &AppState,
     filename: &str,
     mapping: &ColumnMapping,
+    file_hash: &str,
     records: &[InvoiceRecord],
 ) -> Result<ImportBatchRow, AppError> {
     let mut transaction = state.pool.begin().await?;
@@ -207,14 +264,18 @@ async fn persist_invoices(
         .map_err(|_| AppError::Internal("Row count exceeds the supported range.".to_string()))?;
 
     let row = sqlx::query_as::<_, ImportBatchRow>(
-        "INSERT INTO import_batches (id, kind, original_filename, row_count, column_mapping)
-         VALUES ($1, 'invoice', $2, $3, $4)
-         RETURNING id, kind, original_filename, row_count, created_at",
+        "INSERT INTO import_batches
+         (id, kind, original_filename, row_count, column_mapping, file_hash,
+          status, successful_rows, failed_rows)
+         VALUES ($1, 'invoice', $2, $3, $4, $5, 'completed', $3, 0)
+         RETURNING id, kind, original_filename, row_count, successful_rows,
+                   failed_rows, status, file_hash, created_at",
     )
     .bind(import_id)
     .bind(filename)
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
+    .bind(file_hash)
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -249,6 +310,7 @@ async fn persist_payments(
     state: &AppState,
     filename: &str,
     mapping: &ColumnMapping,
+    file_hash: &str,
     records: &[PaymentRecord],
 ) -> Result<ImportBatchRow, AppError> {
     let mut transaction = state.pool.begin().await?;
@@ -257,14 +319,18 @@ async fn persist_payments(
         .map_err(|_| AppError::Internal("Row count exceeds the supported range.".to_string()))?;
 
     let row = sqlx::query_as::<_, ImportBatchRow>(
-        "INSERT INTO import_batches (id, kind, original_filename, row_count, column_mapping)
-         VALUES ($1, 'payment', $2, $3, $4)
-         RETURNING id, kind, original_filename, row_count, created_at",
+        "INSERT INTO import_batches
+         (id, kind, original_filename, row_count, column_mapping, file_hash,
+          status, successful_rows, failed_rows)
+         VALUES ($1, 'payment', $2, $3, $4, $5, 'completed', $3, 0)
+         RETURNING id, kind, original_filename, row_count, successful_rows,
+                   failed_rows, status, file_hash, created_at",
     )
     .bind(import_id)
     .bind(filename)
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
+    .bind(file_hash)
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -301,7 +367,102 @@ impl From<ImportBatchRow> for ImportResponse {
             kind: row.kind,
             original_filename: row.original_filename,
             row_count: row.row_count,
+            successful_rows: row.successful_rows,
+            failed_rows: row.failed_rows,
+            status: row.status,
+            file_hash: row.file_hash,
             created_at: row.created_at,
         }
     }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ImportListQuery {
+    pub kind: Option<String>,
+    pub page: Option<i64>,
+    pub page_size: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportHistoryItem {
+    pub id: Uuid,
+    pub kind: String,
+    pub original_filename: String,
+    pub row_count: i32,
+    pub successful_rows: i32,
+    pub failed_rows: i32,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportHistoryResponse {
+    pub items: Vec<ImportHistoryItem>,
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/imports",
+    tag = "imports",
+    params(ImportListQuery),
+    responses((status = 200, body = ImportHistoryResponse))
+)]
+pub async fn list_imports(
+    State(state): State<AppState>,
+    Query(query): Query<ImportListQuery>,
+) -> Result<Json<ImportHistoryResponse>, AppError> {
+    let kind = query
+        .kind
+        .as_deref()
+        .map(ImportKind::parse)
+        .transpose()?
+        .map(ImportKind::as_str);
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query.page_size.unwrap_or(25).clamp(1, 100);
+    let offset = (page - 1) * page_size;
+
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*)::bigint FROM import_batches
+         WHERE ($1::text IS NULL OR kind = $1)",
+    )
+    .bind(kind)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let rows = sqlx::query_as::<_, ImportBatchRow>(
+        "SELECT id, kind, original_filename, row_count, successful_rows,
+                failed_rows, status, file_hash, created_at
+         FROM import_batches
+         WHERE ($1::text IS NULL OR kind = $1)
+         ORDER BY created_at DESC, id
+         LIMIT $2 OFFSET $3",
+    )
+    .bind(kind)
+    .bind(page_size)
+    .bind(offset)
+    .fetch_all(&state.pool)
+    .await?;
+
+    Ok(Json(ImportHistoryResponse {
+        items: rows
+            .into_iter()
+            .map(|row| ImportHistoryItem {
+                id: row.id,
+                kind: row.kind,
+                original_filename: row.original_filename,
+                row_count: row.row_count,
+                successful_rows: row.successful_rows,
+                failed_rows: row.failed_rows,
+                status: row.status,
+                created_at: row.created_at,
+            })
+            .collect(),
+        total,
+        page,
+        page_size,
+    }))
 }

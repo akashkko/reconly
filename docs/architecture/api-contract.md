@@ -16,7 +16,9 @@ Monetary values are **decimal strings** (`"1200.00"`) in every JSON payload.
 ```
 
 Codes: `invalid_request`, `validation_failed`, `unsupported_media_type`,
-`payload_too_large`, `not_found`, `database_error`, `internal_error`.
+`payload_too_large`, `not_found`, `conflict`, `duplicate_import`,
+`invalid_status_transition`, `template_name_taken`, `database_error`,
+`internal_error`.
 
 ## Health
 
@@ -36,6 +38,7 @@ Codes: `invalid_request`, `validation_failed`, `unsupported_media_type`,
 | `file`        | file   | yes      | `.csv`, `text/csv`, maximum 10 MB and 10,000 data rows       |
 | `mapping`     | text   | no       | JSON object of `ColumnMapping`; canonical headers if omitted |
 | `date_format` | text   | no       | `chrono` format such as `%d/%m/%Y`                           |
+| `force_duplicate` | text | no   | `true` to import a previously seen SHA-256 file hash        |
 
 `ColumnMapping` keys: `invoice_number`, `supplier_name`, `invoice_date`,
 `due_date`, `amount`, `currency`, `purchase_order`, `payment_reference`,
@@ -49,13 +52,37 @@ Success `201`:
   "kind": "invoice",
   "original_filename": "invoices.csv",
   "row_count": 8,
+  "successful_rows": 8,
+  "failed_rows": 0,
+  "status": "completed",
+  "file_hash": "sha256-hex",
   "created_at": "2026-11-12T10:00:00Z"
 }
 ```
 
-Validation failure `422` uses the error envelope with
-`details.errors[]` containing `row`, `field`, `message`. Invalid rows are never
-persisted.
+A byte-identical re-upload returns `409 duplicate_import`. Send
+`force_duplicate=true` to create a separate import deliberately. Validation
+failure `422` uses the error envelope with `details.errors[]` containing `row`,
+`field`, `message`. Invalid rows are never persisted.
+
+`GET /api/v1/imports?kind=invoice&page=1&page_size=25` returns
+`{ items, total, page, page_size }`; each item includes filename, kind, row
+counts, status and creation time.
+
+### Import templates
+
+`GET/POST /api/v1/import-templates` and
+`PUT/DELETE /api/v1/import-templates/{id}` manage reusable column mappings.
+Templates are scoped by kind and unique per `(kind, name)`. Create/update body:
+
+```json
+{
+  "name": "Monthly invoices",
+  "kind": "invoice",
+  "column_mapping": { "invoice_number": "Invoice No", "...": "..." },
+  "date_format": "%d/%m/%Y"
+}
+```
 
 ## Reconciliations
 
@@ -66,14 +93,23 @@ persisted.
   "invoice_import_id": "uuid",
   "payment_import_id": "uuid",
   "date_window_days": 7,
-  "amount_tolerance": "0.00"
+  "amount_tolerance": "0.00",
+  "period_label": "2026-11",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30"
 }
 ```
 
-`date_window_days` defaults to 7 (0–365). `amount_tolerance` defaults to
-`"0.00"` and must have at most two decimal places.
+`date_window_days` defaults to 7 (0-365). `amount_tolerance` defaults to
+`"0.00"` and must have at most two decimal places. Period fields are optional;
+when omitted the API defaults them to the current month.
 
 Success `201` returns the full detail shape below.
+
+`GET /api/v1/reconciliations?period=2026-11&currency=MYR&status=needs_review&page=1&page_size=25`
+returns `200` with `{ items, total, page, page_size }`. `status` is
+`completed` or `needs_review`. List items include `period_label`,
+`period_start`, `period_end` and `overall_status`.
 
 `GET /api/v1/reconciliations` → `200`
 
@@ -99,6 +135,9 @@ Success `201` returns the full detail shape below.
   "id": "uuid",
   "created_at": "2026-11-12T10:00:00Z",
   "config": { "date_window_days": 7, "amount_tolerance": "0.00" },
+  "period_label": "2026-11",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
   "summary": {
     "invoices_total": 8,
     "payments_total": 8,
@@ -167,6 +206,65 @@ attachment named `reconciliation-{id}.csv`. Columns:
 `payment_amount,payment_currency,variance,explanation,criteria`
 
 Spreadsheet formula injection is neutralised in every cell.
+
+`GET /api/v1/reconciliations/{id}/report?format=csv|xlsx|pdf&type=...`
+generates a downloadable report. Optional filters: `currency`, `supplier`,
+`status`, `date_from`, `date_to`. Report types: `summary`, `matched`,
+`unmatched_invoices`, `unmatched_payments`, `amount_discrepancies`,
+`duplicates`, `exceptions`. Every amount remains scoped to one currency;
+reports never combine currencies.
+
+`GET /api/v1/reconciliations/compare?base=uuid&compare=uuid&currency=MYR`
+returns matched amount/count, exceptions, unmatched invoice/payment counts and
+values, discrepancies, and their deltas. Both runs must share the selected
+currency; the API returns `400` when they have no currency in common.
+
+## Search
+
+`GET /api/v1/search` searches invoices, payments, reconciliations, exceptions
+and suppliers.
+
+| Parameter | Notes |
+| --- | --- |
+| `q` | free text across references, suppliers, explanations and filenames |
+| `types` | comma-separated `invoice,payment,reconciliation,exception,supplier` |
+| `status` | exception status or `completed`/`needs_review` |
+| `discrepancy_type` | any non-matched reconciliation status |
+| `supplier` | partial supplier name |
+| `currency` | one supported currency |
+| `date_from`, `date_to` | transaction/run date window |
+| `min_amount`, `max_amount` | decimal amount bounds |
+| `invoice_number`, `payment_reference` | reference filters |
+| `period` | reconciliation/exception period label |
+| `sort` | `relevance`, `date` or `amount` |
+| `page`, `page_size` | 1-based page; maximum 100 |
+
+Response: `{ items, total, page, page_size, query, sort }`. Each item exposes
+`record_type`, `id`, `reference`, supplier, amount, currency, status,
+transaction date, source and period.
+
+`GET /api/v1/records/{record_type}/{id}` returns the imported invoice/payment
+snapshot plus every related reconciliation result. `record_type` is `invoice`
+or `payment`.
+
+## Exceptions
+
+`GET /api/v1/exceptions?status=&exception_type=&supplier=&currency=&period=&q=&sort=&page=&page_size=`
+returns `{ items, total, page, page_size }`. Sort is `updated`, `created` or
+`amount`.
+
+`GET /api/v1/exceptions/{id}` returns the finding, criteria, invoice/payment
+snapshot, source files, notes and full status history.
+
+`PATCH /api/v1/exceptions/{id}/status` body:
+`{"status":"under_investigation","note":"...","resolution":"..."}`.
+Allowed transitions: open to under_investigation/escalated/resolved;
+under_investigation to open/escalated/resolved; escalated to
+under_investigation/resolved; resolved to open. Resolving requires a note or
+resolution.
+
+`POST /api/v1/exceptions/{id}/notes` body `{"body":"..."}` appends an
+investigation note.
 
 ## Analytics
 

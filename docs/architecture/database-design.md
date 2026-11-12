@@ -261,6 +261,30 @@ analytics endpoints filter every status, count and exposure query by the
 selected currency; matched value is read from the run summary's
 `matched_by_currency` map. Currencies are never combined.
 
+## 6b. Phase 3 workflows migration (`0003`)
+
+Migration `0003_phase3_workflows.sql` adds the workflow layer without changing
+the immutable reconciliation result contract:
+
+- `import_batches.file_hash`, `status`, `successful_rows` and `failed_rows` for
+  duplicate detection and import history. `(kind, file_hash)` indexes support
+  the duplicate check.
+- `reconciliations.period_label`, `period_start` and `period_end`, backfilled
+  from creation month for existing runs, with an ordering check and period
+  index.
+- `import_templates` for reusable `(kind, name)` column mappings and optional
+  date formats.
+- `exceptions`, `exception_notes` and `exception_history`. Exceptions are
+  one-to-one with a non-matched `reconciliation_results` row and preserve a
+  human-readable unique reference.
+- `pg_trgm` and GIN indexes on invoice numbers, payment references, suppliers,
+  explanations and period labels for global search.
+
+Existing non-matched results are backfilled into exceptions and an initial
+`open` history entry in the same migration. Findings remain reproducible from
+the original reconciliation result; human investigation data lives only in the
+exception tables.
+
 ## 7. Retention and deletion
 
 - No automatic retention job exists in the MVP. Operators should define a

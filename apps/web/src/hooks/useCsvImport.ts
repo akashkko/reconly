@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ApiErrorDetail, ImportBatch, ImportKind } from '@/types';
+import type { ApiErrorDetail, ColumnMapping, ImportBatch, ImportKind } from '@/types';
 import type { ColumnField } from '@/types';
-import { createImport, getValidationErrors } from '@/lib/api';
+import { ApiClientError, createImport, getValidationErrors } from '@/lib/api';
 import {
   autoMapColumns,
   buildColumnMapping,
@@ -17,10 +17,11 @@ export interface UploadState {
   batch: ImportBatch | null;
   error: string;
   errors: ApiErrorDetail[];
+  duplicate: boolean;
 }
 
 function initialUploadState(): UploadState {
-  return { status: 'idle', batch: null, error: '', errors: [] };
+  return { status: 'idle', batch: null, error: '', errors: [], duplicate: false };
 }
 
 export function useCsvImport(kind: ImportKind) {
@@ -97,49 +98,80 @@ export function useCsvImport(kind: ImportKind) {
     setUpload((previous) => (previous.status === 'idle' ? previous : initialUploadState()));
   }, []);
 
-  const uploadImport = useCallback(async () => {
-    if (!file) {
-      setUpload({
-        status: 'error',
-        batch: null,
-        error: 'Choose a CSV file before uploading.',
-        errors: [],
+  const applyTemplateMapping = useCallback(
+    (templateMapping: ColumnMapping, templateDateFormat?: string | null) => {
+      uploadToken.current += 1;
+      setMapping((previous) => {
+        const next = { ...previous };
+        for (const [field, value] of Object.entries(templateMapping)) {
+          if (!value || !headers.includes(value)) {
+            continue;
+          }
+          next[field as ColumnField] = value;
+        }
+        return next;
       });
-      return;
-    }
+      setDateFormatState(templateDateFormat ?? '');
+      setUpload((previous) => (previous.status === 'idle' ? previous : initialUploadState()));
+    },
+    [headers],
+  );
 
-    const missing = getMissingRequiredColumns(mapping, kind);
-    if (missing.length > 0) {
-      setUpload({
-        status: 'error',
-        batch: null,
-        error: `Map the required fields: ${missing.map((column) => column.label).join(', ')}.`,
-        errors: [],
-      });
-      return;
-    }
-
-    setUpload({ status: 'uploading', batch: null, error: '', errors: [] });
-    const token = uploadToken.current;
-
-    try {
-      const batch = await createImport(kind, file, buildColumnMapping(mapping), dateFormat);
-      if (uploadToken.current !== token) {
+  const uploadImport = useCallback(
+    async (forceDuplicate = false) => {
+      if (!file) {
+        setUpload({
+          status: 'error',
+          batch: null,
+          error: 'Choose a CSV file before uploading.',
+          errors: [],
+          duplicate: false,
+        });
         return;
       }
-      setUpload({ status: 'uploaded', batch, error: '', errors: [] });
-    } catch (error) {
-      if (uploadToken.current !== token) {
+
+      const missing = getMissingRequiredColumns(mapping, kind);
+      if (missing.length > 0) {
+        setUpload({
+          status: 'error',
+          batch: null,
+          error: `Map the required fields: ${missing.map((column) => column.label).join(', ')}.`,
+          errors: [],
+          duplicate: false,
+        });
         return;
       }
-      setUpload({
-        status: 'error',
-        batch: null,
-        error: error instanceof Error ? error.message : 'The upload failed. Try again.',
-        errors: getValidationErrors(error),
-      });
-    }
-  }, [dateFormat, file, kind, mapping]);
+
+      setUpload({ status: 'uploading', batch: null, error: '', errors: [], duplicate: false });
+      const token = uploadToken.current;
+
+      try {
+        const batch = await createImport(
+          kind,
+          file,
+          buildColumnMapping(mapping),
+          dateFormat,
+          forceDuplicate,
+        );
+        if (uploadToken.current !== token) {
+          return;
+        }
+        setUpload({ status: 'uploaded', batch, error: '', errors: [], duplicate: false });
+      } catch (error) {
+        if (uploadToken.current !== token) {
+          return;
+        }
+        setUpload({
+          status: 'error',
+          batch: null,
+          error: error instanceof Error ? error.message : 'The upload failed. Try again.',
+          errors: getValidationErrors(error),
+          duplicate: error instanceof ApiClientError && error.code === 'duplicate_import',
+        });
+      }
+    },
+    [dateFormat, file, kind, mapping],
+  );
 
   return {
     kind,
@@ -153,6 +185,7 @@ export function useCsvImport(kind: ImportKind) {
     selectFile,
     changeMapping,
     setDateFormat,
+    applyTemplateMapping,
     uploadImport,
   };
 }

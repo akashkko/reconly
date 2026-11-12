@@ -6,6 +6,10 @@ export interface ImportBatch {
   kind: ImportKind;
   original_filename: string;
   row_count: number;
+  successful_rows?: number;
+  failed_rows?: number;
+  status?: string;
+  file_hash?: string | null;
   created_at: string;
 }
 
@@ -87,6 +91,8 @@ export interface ReconciliationResult {
   criteria: MatchCriteria;
   explanation: string;
   review_required: boolean;
+  exception_id?: string | null;
+  exception_status?: string | null;
 }
 
 export interface Summary {
@@ -113,6 +119,10 @@ export interface ReconciliationListItem {
   invoice_import_id: string;
   payment_import_id: string;
   config: ReconciliationConfig;
+  period_label: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  overall_status: string;
   summary: Summary;
 }
 
@@ -120,12 +130,18 @@ export interface ReconciliationDetail {
   id: string;
   created_at: string;
   config: ReconciliationConfig;
+  period_label: string | null;
+  period_start: string | null;
+  period_end: string | null;
   summary: Summary;
   results: ReconciliationResult[];
 }
 
 export interface ReconciliationListResponse {
   items: ReconciliationListItem[];
+  total?: number;
+  page?: number;
+  page_size?: number;
 }
 
 export interface CreateReconciliationInput {
@@ -133,6 +149,9 @@ export interface CreateReconciliationInput {
   payment_import_id: string;
   date_window_days: number;
   amount_tolerance: string;
+  period_label?: string;
+  period_start?: string;
+  period_end?: string;
 }
 
 export interface ApiErrorDetail {
@@ -248,4 +267,214 @@ export interface FindingsQuery {
   to?: string;
   limit?: number;
   offset?: number;
+}
+
+export const EXCEPTION_STATUSES = [
+  'open',
+  'under_investigation',
+  'resolved',
+  'escalated',
+] as const;
+
+export type ExceptionStatus = (typeof EXCEPTION_STATUSES)[number];
+
+export interface ExceptionListItem {
+  id: string;
+  reference: string;
+  exception_type: ReconciliationStatus;
+  status: ExceptionStatus;
+  supplier_name: string | null;
+  invoice_number: string | null;
+  payment_reference: string | null;
+  amount: string | null;
+  currency: string;
+  transaction_date: string | null;
+  reconciliation_id: string;
+  period_label: string | null;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface ExceptionListResponse {
+  items: ExceptionListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ExceptionNote {
+  id: string;
+  body: string;
+  author: string | null;
+  created_at: string;
+}
+
+export interface ExceptionHistory {
+  id: string;
+  from_status: string | null;
+  to_status: string;
+  note: string | null;
+  changed_by: string | null;
+  changed_at: string;
+}
+
+export interface ExceptionDetail {
+  id: string;
+  reference: string;
+  status: ExceptionStatus;
+  resolution: string | null;
+  exception_type: ReconciliationStatus;
+  explanation: string;
+  review_required: boolean;
+  criteria: MatchCriteria;
+  invoice: InvoiceRecord | null;
+  payment: PaymentRecord | null;
+  currency: string;
+  reconciliation_id: string;
+  period_label: string | null;
+  source_files: string[];
+  notes: ExceptionNote[];
+  history: ExceptionHistory[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExceptionListQuery {
+  status?: string;
+  exception_type?: string;
+  supplier?: string;
+  currency?: string;
+  q?: string;
+  period?: string;
+  date_from?: string;
+  date_to?: string;
+  sort?: 'updated' | 'created' | 'amount';
+  page?: number;
+  page_size?: number;
+}
+
+export interface SearchResultItem {
+  record_type: 'invoice' | 'payment' | 'reconciliation' | 'exception' | 'supplier';
+  id: string;
+  reference: string;
+  supplier_name: string | null;
+  amount: string | null;
+  currency: string | null;
+  status: string | null;
+  status_detail: string | null;
+  occurred_at: string | null;
+  source: string | null;
+  description: string | null;
+  period_label: string | null;
+}
+
+export interface SearchResponse {
+  items: SearchResultItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  query: string;
+  sort: string;
+}
+
+export interface SearchQuery {
+  q?: string;
+  types?: string;
+  status?: string;
+  discrepancy_type?: string;
+  supplier?: string;
+  currency?: string;
+  date_from?: string;
+  date_to?: string;
+  min_amount?: string;
+  max_amount?: string;
+  invoice_number?: string;
+  payment_reference?: string;
+  period?: string;
+  sort?: 'relevance' | 'date' | 'amount';
+  page?: number;
+  page_size?: number;
+}
+
+export interface RecordResultItem {
+  reconciliation_id: string;
+  created_at: string;
+  status: ReconciliationStatus;
+  explanation: string;
+  review_required: boolean;
+  result: ReconciliationResult;
+}
+
+export interface RecordDetailResponse {
+  record_type: 'invoice' | 'payment';
+  invoice: InvoiceRecord | null;
+  payment: PaymentRecord | null;
+  related_results: RecordResultItem[];
+}
+
+export interface ImportHistoryItem {
+  id: string;
+  kind: ImportKind;
+  original_filename: string;
+  row_count: number;
+  successful_rows: number;
+  failed_rows: number;
+  status: string;
+  created_at: string;
+}
+
+export interface ImportHistoryResponse {
+  items: ImportHistoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ImportTemplate {
+  id: string;
+  name: string;
+  kind: ImportKind;
+  column_mapping: ColumnMapping;
+  date_format: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateImportTemplateInput {
+  name: string;
+  kind: ImportKind;
+  column_mapping: ColumnMapping;
+  date_format?: string | null;
+}
+
+export interface ComparisonSide {
+  id: string;
+  period_label: string | null;
+  created_at: string;
+  matched_amount: string;
+  matched_count: number;
+  exception_count: number;
+  unmatched_invoice_count: number;
+  unmatched_invoice_amount: string;
+  unmatched_payment_count: number;
+  unmatched_payment_amount: string;
+  discrepancy_count: number;
+}
+
+export interface ComparisonDeltas {
+  matched_amount: string;
+  matched_count: number;
+  exception_count: number;
+  unmatched_invoice_count: number;
+  unmatched_invoice_amount: string;
+  unmatched_payment_count: number;
+  unmatched_payment_amount: string;
+  discrepancy_count: number;
+}
+
+export interface ReconciliationComparison {
+  currency: string;
+  base: ComparisonSide;
+  compare: ComparisonSide;
+  deltas: ComparisonDeltas;
 }

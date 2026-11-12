@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Download, FileQuestion, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Download, FileQuestion, FileText, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/EmptyState';
 import { ResultsTable } from '@/components/ResultsTable';
@@ -161,7 +161,8 @@ export function ReconciliationDetailPage() {
               </span>
             </div>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
-              {formatDateTime(detail.created_at)} · Window ±{detail.config.date_window_days} days ·
+              {detail.period_label ? `${detail.period_label} · ` : ''}
+              {formatDateTime(detail.created_at)} · Window {detail.config.date_window_days} days ·
               Tolerance {detail.config.amount_tolerance} · {detail.summary.invoices_total} invoices ·{' '}
               {detail.summary.payments_total} payments
             </p>
@@ -178,14 +179,30 @@ export function ReconciliationDetailPage() {
             </p>
           </div>
 
-          <a
-            href={exportUrl(detail.id)}
-            download={`reconciliation-${detail.id}.csv`}
-            className={buttonVariants({ variant: 'outline' })}
-          >
-            <Download aria-hidden="true" className="h-3.5 w-3.5" />
-            Export CSV
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={`/exceptions?q=${encodeURIComponent(detail.period_label ?? detail.id.slice(0, 8))}`}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
+              Exceptions
+            </Link>
+            <Link
+              to={`/reports?run=${detail.id}`}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+              Reports
+            </Link>
+            <a
+              href={exportUrl(detail.id)}
+              download={`reconciliation-${detail.id}.csv`}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              Export CSV
+            </a>
+          </div>
         </div>
       </div>
 

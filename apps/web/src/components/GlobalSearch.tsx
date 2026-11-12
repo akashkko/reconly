@@ -1,0 +1,314 @@
+import { useEffect, useRef, useState } from 'react';
+import { Clock3, Loader2, Search, X } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { searchRecords } from '@/lib/api';
+import { formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { SearchResultItem } from '@/types';
+
+const RECENT_KEY = 'reconly.recent-searches';
+const RECENT_LIMIT = 5;
+
+const TYPE_LABELS: Record<SearchResultItem['record_type'], string> = {
+  invoice: 'Invoice',
+  payment: 'Payment',
+  reconciliation: 'Run',
+  exception: 'Exception',
+  supplier: 'Supplier',
+};
+
+function readRecent(): string[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((value): value is string => typeof value === 'string').slice(0, RECENT_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+function remember(value: string) {
+  const normalized = value.trim();
+  if (!normalized) {
+    return;
+  }
+  const next = [normalized, ...readRecent().filter((entry) => entry !== normalized)].slice(
+    0,
+    RECENT_LIMIT,
+  );
+  window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+}
+
+function resultPath(item: SearchResultItem): string {
+  if (item.record_type === 'reconciliation') {
+    return `/reconciliations/${item.id}`;
+  }
+  if (item.record_type === 'exception') {
+    return `/exceptions/${item.id}`;
+  }
+  if (item.record_type === 'invoice' || item.record_type === 'payment') {
+    return `/records/${item.record_type}/${item.id}`;
+  }
+  return `/search?q=${encodeURIComponent(item.reference)}&types=supplier`;
+}
+
+function resultMeta(item: SearchResultItem): string {
+  return [item.supplier_name, item.status_detail ?? item.status, item.occurred_at ? formatDate(item.occurred_at) : null]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function GlobalSearch({ className }: { className?: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [value, setValue] = useState('');
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<SearchResultItem[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setRecent(readRecent());
+  }, []);
+
+  useEffect(() => {
+    setOpen(false);
+    if (location.pathname === '/search') {
+      setValue(new URLSearchParams(location.search).get('q') ?? '');
+    }
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+      if (event.key === '/' && !isTyping) {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const query = value.trim();
+    if (query.length < 2) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      searchRecords({ q: query, page_size: 6 })
+        .then((response) => {
+          if (active) {
+            setItems(response.items);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setItems([]);
+          }
+        })
+        .finally(() => {
+          if (active) {
+            setLoading(false);
+          }
+        });
+    }, 220);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [open, value]);
+
+  const goToFullSearch = () => {
+    const query = value.trim();
+    if (query) {
+      remember(query);
+      setRecent(readRecent());
+    }
+    setOpen(false);
+    navigate(`/search${query ? `?q=${encodeURIComponent(query)}` : ''}`);
+  };
+
+  const selectResult = (item: SearchResultItem) => {
+    if (item.record_type === 'supplier' || value.trim()) {
+      remember(item.record_type === 'supplier' ? item.reference : value);
+    }
+    setOpen(false);
+    navigate(resultPath(item));
+  };
+
+  const chooseRecent = (entry: string) => {
+    setValue(entry);
+    remember(entry);
+    setRecent(readRecent());
+    setOpen(true);
+    inputRef.current?.focus();
+  };
+
+  const showRecent = open && value.trim().length === 0 && recent.length > 0;
+  const showResults = open && value.trim().length >= 2;
+
+  return (
+    <div
+      ref={containerRef}
+      className={cn('relative w-full', className)}
+      onBlur={(event) => {
+        if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <form
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          goToFullSearch();
+        }}
+      >
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            ref={inputRef}
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setOpen(false);
+                inputRef.current?.blur();
+              }
+            }}
+            aria-label="Search invoices, payments, exceptions and reconciliations"
+            placeholder="Search invoices, payments, exceptions…"
+            className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-16 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary/40 focus:ring-2 focus:ring-ring/15"
+          />
+          {value ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              className="absolute right-9 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
+              onClick={() => {
+                setValue('');
+                setItems([]);
+                inputRef.current?.focus();
+              }}
+            >
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-secondary px-1.5 py-0.5 font-sans text-[10px] text-muted-foreground sm:block">
+              /
+            </kbd>
+          )}
+        </div>
+      </form>
+
+      {showRecent ? (
+        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-popover shadow-xl shadow-foreground/5">
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              Recent searches
+            </span>
+            <button
+              type="button"
+              className="text-[10px] text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                window.localStorage.removeItem(RECENT_KEY);
+                setRecent([]);
+              }}
+            >
+              Clear
+            </button>
+          </div>
+          <div className="pb-1">
+            {recent.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] hover:bg-secondary"
+                onClick={() => chooseRecent(entry)}
+              >
+                <Clock3 aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="truncate">{entry}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {showResults ? (
+        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-popover shadow-xl shadow-foreground/5">
+          {loading ? (
+            <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-muted-foreground">
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+              Searching…
+            </div>
+          ) : items.length === 0 ? (
+            <div className="px-3 py-4 text-[12px] text-muted-foreground">
+              No records matched “{value.trim()}”.
+            </div>
+          ) : (
+            <div className="max-h-[360px] overflow-y-auto py-1">
+              {items.map((item) => (
+                <button
+                  key={`${item.record_type}-${item.id}`}
+                  type="button"
+                  className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-secondary"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => selectResult(item)}
+                >
+                  <span className="mt-0.5 inline-flex min-w-[58px] justify-center rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    {TYPE_LABELS[item.record_type]}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-medium text-foreground">
+                      {item.reference}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                      {resultMeta(item) || 'No additional details'}
+                    </span>
+                  </span>
+                  {item.amount ? (
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-foreground">
+                      {item.amount} {item.currency}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="w-full border-t border-border px-3 py-2 text-left text-[11px] font-medium text-primary hover:bg-secondary"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={goToFullSearch}
+          >
+            View all results for “{value.trim()}”
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

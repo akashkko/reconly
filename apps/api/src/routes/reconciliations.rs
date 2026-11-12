@@ -3,17 +3,21 @@ use std::str::FromStr;
 use axum::{
     extract::{
         rejection::{JsonRejection, PathRejection},
-        Path, State,
+        Path, Query, State,
     },
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use reconciliation_core::engine::reconcile;
-use reconciliation_core::model::ReconciliationConfig;
+use reconciliation_core::model::{
+    is_supported_currency, ReconciliationConfig, ReconciliationStatus, SUPPORTED_CURRENCIES,
+};
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use sqlx::types::Json as SqlJson;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::db::{self, ReconciliationRow, ResultRow};
@@ -27,7 +31,8 @@ use crate::AppState;
 
 const DEFAULT_DATE_WINDOW_DAYS: u32 = 7;
 const MAX_DATE_WINDOW_DAYS: u32 = 365;
-const HISTORY_LIMIT: i64 = 50;
+const DEFAULT_PAGE_SIZE: i64 = 25;
+const MAX_PAGE_SIZE: i64 = 100;
 
 #[utoipa::path(
     post,
@@ -59,6 +64,11 @@ pub async fn create_reconciliation(
             "date_window_days must be between 0 and {MAX_DATE_WINDOW_DAYS}."
         )));
     }
+    let (period_label, period_start, period_end) = resolve_period(
+        request.period_label.as_deref(),
+        request.period_start,
+        request.period_end,
+    )?;
 
     ensure_import_kind(
         &state,
@@ -90,11 +100,12 @@ pub async fn create_reconciliation(
     let id = Uuid::new_v4();
     let mut transaction = state.pool.begin().await?;
 
-    let created_at =
+    let _created_at =
         sqlx::query_scalar::<_, DateTime<Utc>>(
             "INSERT INTO reconciliations
-         (id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary)
-         VALUES ($1, $2, $3, $4, $5, $6)
+         (id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
+          period_label, period_start, period_end)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING created_at",
         )
         .bind(id)
@@ -105,6 +116,9 @@ pub async fn create_reconciliation(
         })?)
         .bind(config.amount_tolerance)
         .bind(SqlJson(report.summary.clone()))
+        .bind(&period_label)
+        .bind(period_start)
+        .bind(period_end)
         .fetch_one(&mut *transaction)
         .await?;
 
@@ -155,13 +169,14 @@ pub async fn create_reconciliation(
             })
             .unwrap_or("MYR");
 
+        let result_id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO reconciliation_results
              (id, reconciliation_id, result_order, status, currency, invoice_number, payment_reference, supplier_name,
               invoice_amount, payment_amount, variance, explanation, review_required, criteria, invoice, payment)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
-        .bind(Uuid::new_v4())
+        .bind(result_id)
         .bind(id)
         .bind(result_order)
         .bind(result.status.as_str())
@@ -179,36 +194,382 @@ pub async fn create_reconciliation(
         .bind(payment_json)
         .execute(&mut *transaction)
         .await?;
+
+        if result.status != ReconciliationStatus::Matched {
+            let exception_id = Uuid::new_v4();
+            let reference = format!("EXC-{}", result_id.simple().to_string()[..8].to_uppercase());
+            sqlx::query(
+                "INSERT INTO exceptions (id, result_id, reference, status)
+                 VALUES ($1, $2, $3, 'open')",
+            )
+            .bind(exception_id)
+            .bind(result_id)
+            .bind(&reference)
+            .execute(&mut *transaction)
+            .await?;
+            sqlx::query(
+                "INSERT INTO exception_history
+                 (id, exception_id, from_status, to_status, note, changed_by)
+                 VALUES ($1, $2, NULL, 'open', $3, NULL)",
+            )
+            .bind(Uuid::new_v4())
+            .bind(exception_id)
+            .bind("Exception created by reconciliation run.")
+            .execute(&mut *transaction)
+            .await?;
+        }
     }
 
     transaction.commit().await?;
 
-    let detail = ReconciliationDetailDto {
-        id,
-        created_at,
-        config: ConfigDto::from(&config),
-        summary: SummaryDto::from(&report.summary),
-        results: report.results.iter().map(ResultDto::from).collect(),
-    };
+    let detail = load_detail(&state, id).await?.ok_or_else(|| {
+        AppError::Internal("The new reconciliation could not be loaded.".to_string())
+    })?;
 
     Ok((StatusCode::CREATED, Json(detail)))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ReconciliationListQuery {
+    pub period: Option<String>,
+    pub currency: Option<String>,
+    pub status: Option<String>,
+    pub page: Option<i64>,
+    pub page_size: Option<i64>,
 }
 
 #[utoipa::path(
     get,
     path = "/api/v1/reconciliations",
     tag = "reconciliations",
+    params(ReconciliationListQuery),
     responses((status = 200, body = ReconciliationListDto))
 )]
 pub async fn list_reconciliations(
     State(state): State<AppState>,
+    Query(query): Query<ReconciliationListQuery>,
 ) -> Result<Json<ReconciliationListDto>, AppError> {
-    let rows = db::list_reconciliations(&state.pool, HISTORY_LIMIT).await?;
+    let period_pattern = query
+        .period
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| format!("%{}%", value.trim().replace('%', "\\%").replace('_', "\\_")));
+    let currency = match query
+        .currency
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        Some(value) => {
+            let normalized = value.trim().to_uppercase();
+            if !is_supported_currency(&normalized) {
+                return Err(AppError::InvalidRequest(format!(
+                    "currency must be one of {}.",
+                    SUPPORTED_CURRENCIES.join(", ")
+                )));
+            }
+            Some(normalized)
+        }
+        None => None,
+    };
+    let status = match query
+        .status
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        Some(value) => {
+            let normalized = value.trim().to_lowercase();
+            if normalized != "completed" && normalized != "needs_review" {
+                return Err(AppError::InvalidRequest(
+                    "status must be completed or needs_review.".to_string(),
+                ));
+            }
+            Some(normalized)
+        }
+        None => None,
+    };
+    let page = query.page.unwrap_or(1).max(1);
+    let page_size = query
+        .page_size
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .clamp(1, MAX_PAGE_SIZE);
+    let offset = (page - 1) * page_size;
+
+    let total = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*)::bigint FROM reconciliations
+         WHERE ($1::text IS NULL OR period_label ILIKE $1 ESCAPE '\\')
+           AND ($2::text IS NULL OR summary -> 'matched_by_currency' ? $2)
+           AND ($3::text IS NULL OR
+                (CASE WHEN COALESCE((summary ->> 'review_required')::int, 0) > 0
+                      THEN 'needs_review' ELSE 'completed' END) = $3)",
+    )
+    .bind(period_pattern.as_deref())
+    .bind(currency.as_deref())
+    .bind(status.as_deref())
+    .fetch_one(&state.pool)
+    .await?;
+
+    let rows = sqlx::query_as::<_, ReconciliationRow>(
+        "SELECT id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
+                period_label, period_start, period_end, created_at
+         FROM reconciliations
+         WHERE ($1::text IS NULL OR period_label ILIKE $1 ESCAPE '\\')
+           AND ($2::text IS NULL OR summary -> 'matched_by_currency' ? $2)
+           AND ($3::text IS NULL OR
+                (CASE WHEN COALESCE((summary ->> 'review_required')::int, 0) > 0
+                      THEN 'needs_review' ELSE 'completed' END) = $3)
+         ORDER BY created_at DESC, id
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(period_pattern.as_deref())
+    .bind(currency.as_deref())
+    .bind(status.as_deref())
+    .bind(page_size)
+    .bind(offset)
+    .fetch_all(&state.pool)
+    .await?;
+
     let items = rows
         .into_iter()
         .map(list_item_from_row)
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(ReconciliationListDto { items }))
+    Ok(Json(ReconciliationListDto {
+        items,
+        total,
+        page,
+        page_size,
+    }))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CompareQuery {
+    pub base: Uuid,
+    pub compare: Uuid,
+    pub currency: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ComparisonSide {
+    pub id: Uuid,
+    pub period_label: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub matched_amount: String,
+    pub matched_count: i64,
+    pub exception_count: i64,
+    pub unmatched_invoice_count: i64,
+    pub unmatched_invoice_amount: String,
+    pub unmatched_payment_count: i64,
+    pub unmatched_payment_amount: String,
+    pub discrepancy_count: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ComparisonDeltas {
+    pub matched_amount: String,
+    pub matched_count: i64,
+    pub exception_count: i64,
+    pub unmatched_invoice_count: i64,
+    pub unmatched_invoice_amount: String,
+    pub unmatched_payment_count: i64,
+    pub unmatched_payment_amount: String,
+    pub discrepancy_count: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReconciliationComparison {
+    pub currency: String,
+    pub base: ComparisonSide,
+    pub compare: ComparisonSide,
+    pub deltas: ComparisonDeltas,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/reconciliations/compare",
+    tag = "reconciliations",
+    params(CompareQuery),
+    responses((status = 200, body = ReconciliationComparison))
+)]
+pub async fn compare_reconciliations(
+    State(state): State<AppState>,
+    Query(query): Query<CompareQuery>,
+) -> Result<Json<ReconciliationComparison>, AppError> {
+    let base = load_detail(&state, query.base)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Base reconciliation was not found.".to_string()))?;
+    let compare = load_detail(&state, query.compare).await?.ok_or_else(|| {
+        AppError::NotFound("Comparison reconciliation was not found.".to_string())
+    })?;
+
+    let currency = resolve_comparison_currency(query.currency.as_deref(), &base, &compare)?;
+    let base_side = comparison_side(&base, &currency);
+    let compare_side = comparison_side(&compare, &currency);
+
+    let deltas = ComparisonDeltas {
+        matched_amount: crate::dto::money(
+            parse_money(&compare_side.matched_amount) - parse_money(&base_side.matched_amount),
+        ),
+        matched_count: compare_side.matched_count - base_side.matched_count,
+        exception_count: compare_side.exception_count - base_side.exception_count,
+        unmatched_invoice_count: compare_side.unmatched_invoice_count
+            - base_side.unmatched_invoice_count,
+        unmatched_invoice_amount: crate::dto::money(
+            parse_money(&compare_side.unmatched_invoice_amount)
+                - parse_money(&base_side.unmatched_invoice_amount),
+        ),
+        unmatched_payment_count: compare_side.unmatched_payment_count
+            - base_side.unmatched_payment_count,
+        unmatched_payment_amount: crate::dto::money(
+            parse_money(&compare_side.unmatched_payment_amount)
+                - parse_money(&base_side.unmatched_payment_amount),
+        ),
+        discrepancy_count: compare_side.discrepancy_count - base_side.discrepancy_count,
+    };
+
+    Ok(Json(ReconciliationComparison {
+        currency,
+        base: base_side,
+        compare: compare_side,
+        deltas,
+    }))
+}
+
+fn comparison_side(detail: &ReconciliationDetailDto, currency: &str) -> ComparisonSide {
+    let results: Vec<&ResultDto> = detail
+        .results
+        .iter()
+        .filter(|result| {
+            result
+                .invoice
+                .as_ref()
+                .map(|invoice| invoice.currency.as_str())
+                .or_else(|| {
+                    result
+                        .payment
+                        .as_ref()
+                        .map(|payment| payment.currency.as_str())
+                })
+                == Some(currency)
+        })
+        .collect();
+    let matched: Vec<&&ResultDto> = results
+        .iter()
+        .filter(|result| result.status == "matched")
+        .collect();
+    let matched_amount = matched
+        .iter()
+        .filter_map(|result| {
+            result
+                .invoice
+                .as_ref()
+                .map(|invoice| parse_money(&invoice.amount))
+        })
+        .sum();
+    let unmatched_invoice: Vec<&&ResultDto> = results
+        .iter()
+        .filter(|result| result.status == "missing_payment")
+        .collect();
+    let unmatched_invoice_amount = unmatched_invoice
+        .iter()
+        .filter_map(|result| {
+            result
+                .invoice
+                .as_ref()
+                .map(|invoice| parse_money(&invoice.amount))
+        })
+        .sum();
+    let unmatched_payment: Vec<&&ResultDto> = results
+        .iter()
+        .filter(|result| result.status == "unmatched_payment")
+        .collect();
+    let unmatched_payment_amount = unmatched_payment
+        .iter()
+        .filter_map(|result| {
+            result
+                .payment
+                .as_ref()
+                .map(|payment| parse_money(&payment.amount))
+        })
+        .sum();
+    let discrepancy_count = results
+        .iter()
+        .filter(|result| {
+            matches!(
+                result.status.as_str(),
+                "amount_discrepancy"
+                    | "date_discrepancy"
+                    | "supplier_mismatch"
+                    | "currency_mismatch"
+            )
+        })
+        .count();
+
+    ComparisonSide {
+        id: detail.id,
+        period_label: detail.period_label.clone(),
+        created_at: detail.created_at,
+        matched_amount: crate::dto::money(matched_amount),
+        matched_count: matched.len() as i64,
+        exception_count: results
+            .iter()
+            .filter(|result| result.status != "matched")
+            .count() as i64,
+        unmatched_invoice_count: unmatched_invoice.len() as i64,
+        unmatched_invoice_amount: crate::dto::money(unmatched_invoice_amount),
+        unmatched_payment_count: unmatched_payment.len() as i64,
+        unmatched_payment_amount: crate::dto::money(unmatched_payment_amount),
+        discrepancy_count: discrepancy_count as i64,
+    }
+}
+
+fn resolve_comparison_currency(
+    requested: Option<&str>,
+    base: &ReconciliationDetailDto,
+    compare: &ReconciliationDetailDto,
+) -> Result<String, AppError> {
+    let available = |detail: &ReconciliationDetailDto| {
+        let mut set = std::collections::BTreeSet::new();
+        set.extend(detail.summary.matched_by_currency.keys().cloned());
+        for result in &detail.results {
+            if let Some(invoice) = &result.invoice {
+                set.insert(invoice.currency.clone());
+            }
+            if let Some(payment) = &result.payment {
+                set.insert(payment.currency.clone());
+            }
+        }
+        set
+    };
+    let base_currencies = available(base);
+    let compare_currencies = available(compare);
+    let common: Vec<String> = base_currencies
+        .intersection(&compare_currencies)
+        .cloned()
+        .collect();
+    if common.is_empty() {
+        return Err(AppError::InvalidRequest(
+            "The selected runs have no currency in common.".to_string(),
+        ));
+    }
+    if let Some(value) = requested {
+        let normalized = value.trim().to_uppercase();
+        if !common.contains(&normalized) {
+            return Err(AppError::InvalidRequest(format!(
+                "currency '{normalized}' is not present in both runs."
+            )));
+        }
+        return Ok(normalized);
+    }
+    if common.contains(&"MYR".to_string()) {
+        Ok("MYR".to_string())
+    } else {
+        Ok(common[0].clone())
+    }
+}
+
+fn parse_money(value: &str) -> Decimal {
+    Decimal::from_str(value).unwrap_or(Decimal::ZERO)
 }
 
 #[utoipa::path(
@@ -312,7 +673,61 @@ fn parse_tolerance(value: Option<&str>) -> Result<Decimal, AppError> {
     Ok(amount.normalize())
 }
 
-async fn load_detail(
+fn resolve_period(
+    label: Option<&str>,
+    start: Option<NaiveDate>,
+    end: Option<NaiveDate>,
+) -> Result<(String, NaiveDate, NaiveDate), AppError> {
+    let today = Utc::now().date_naive();
+    let default_start =
+        NaiveDate::from_ymd_opt(today.year(), today.month(), 1).ok_or_else(|| {
+            AppError::Internal("The current month could not be resolved.".to_string())
+        })?;
+    let default_end = if today.month() == 12 {
+        NaiveDate::from_ymd_opt(today.year() + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(today.year(), today.month() + 1, 1)
+    }
+    .and_then(|next| next.checked_sub_signed(Duration::days(1)))
+    .ok_or_else(|| AppError::Internal("The current month could not be resolved.".to_string()))?;
+
+    let (start, end) = match (start, end) {
+        (None, None) => (default_start, default_end),
+        (Some(start), Some(end)) => {
+            if start > end {
+                return Err(AppError::InvalidRequest(
+                    "period_start must be earlier than or equal to period_end.".to_string(),
+                ));
+            }
+            (start, end)
+        }
+        _ => {
+            return Err(AppError::InvalidRequest(
+                "period_start and period_end must be provided together.".to_string(),
+            ))
+        }
+    };
+
+    let label = label
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            if start == default_start && end == default_end {
+                start.format("%Y-%m").to_string()
+            } else {
+                format!("{} to {}", start, end)
+            }
+        });
+    if label.chars().count() > 100 {
+        return Err(AppError::InvalidRequest(
+            "period_label must be 100 characters or fewer.".to_string(),
+        ));
+    }
+    Ok((label, start, end))
+}
+
+pub(crate) async fn load_detail(
     state: &AppState,
     id: Uuid,
 ) -> Result<Option<ReconciliationDetailDto>, AppError> {
@@ -335,6 +750,9 @@ async fn load_detail(
             date_window_days,
             amount_tolerance: crate::dto::money(row.amount_tolerance),
         },
+        period_label: row.period_label,
+        period_start: row.period_start,
+        period_end: row.period_end,
         summary,
         results,
     }))
@@ -344,6 +762,11 @@ fn list_item_from_row(row: ReconciliationRow) -> Result<ReconciliationListItemDt
     let date_window_days = u32::try_from(row.date_window_days).map_err(|_| {
         AppError::Internal("Stored date window is outside the supported range.".to_string())
     })?;
+    let overall_status = if row.summary.0.review_required > 0 {
+        "needs_review".to_string()
+    } else {
+        "completed".to_string()
+    };
     Ok(ReconciliationListItemDto {
         id: row.id,
         created_at: row.created_at,
@@ -353,6 +776,10 @@ fn list_item_from_row(row: ReconciliationRow) -> Result<ReconciliationListItemDt
             date_window_days,
             amount_tolerance: crate::dto::money(row.amount_tolerance),
         },
+        period_label: row.period_label,
+        period_start: row.period_start,
+        period_end: row.period_end,
+        overall_status,
         summary: SummaryDto::from(&row.summary.0),
     })
 }
@@ -369,6 +796,8 @@ fn result_from_row(row: ResultRow) -> Result<ResultDto, AppError> {
         criteria: MatchCriteriaDto::from(&row.criteria.0),
         explanation: row.explanation,
         review_required: row.review_required,
+        exception_id: row.exception_id,
+        exception_status: row.exception_status,
     })
 }
 

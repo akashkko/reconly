@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiClientError,
+  compareReconciliations,
   createImport,
   createReconciliation,
   exportUrl,
   getReconciliation,
   getValidationErrors,
+  listExceptions,
   listReconciliations,
+  reportUrl,
+  searchRecords,
 } from './api';
 import type { ReconciliationDetail, ReconciliationListItem, Summary } from '@/types';
 
@@ -45,6 +49,10 @@ const listItem: ReconciliationListItem = {
   invoice_import_id: '00000000-0000-0000-0000-000000000002',
   payment_import_id: '00000000-0000-0000-0000-000000000003',
   config: { date_window_days: 7, amount_tolerance: '0.00' },
+  period_label: '2026-11',
+  period_start: '2026-11-01',
+  period_end: '2026-11-30',
+  overall_status: 'needs_review',
   summary,
 };
 
@@ -52,6 +60,9 @@ const detail: ReconciliationDetail = {
   id: listItem.id,
   created_at: listItem.created_at,
   config: listItem.config,
+  period_label: '2026-11',
+  period_start: '2026-11-01',
+  period_end: '2026-11-30',
   summary,
   results: [],
 };
@@ -146,7 +157,7 @@ describe('reconciliation endpoints', () => {
     const items = await listReconciliations();
 
     expect(items).toEqual([listItem]);
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/reconciliations', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/reconciliations?page_size=100', {
       headers: { Accept: 'application/json' },
     });
   });
@@ -225,5 +236,68 @@ describe('reconciliation endpoints', () => {
 describe('exportUrl', () => {
   it('builds the contract export path', () => {
     expect(exportUrl('abc-123')).toBe('/api/v1/reconciliations/abc-123/export.csv');
+  });
+});
+
+describe('phase 3 API helpers', () => {
+  it('builds currency-isolated report URLs', () => {
+    expect(
+      reportUrl('abc-123', {
+        format: 'xlsx',
+        type: 'matched',
+        currency: 'MYR',
+        supplier: 'Acme Sdn Bhd',
+      }),
+    ).toBe(
+      '/api/v1/reconciliations/abc-123/report?format=xlsx&type=matched&currency=MYR&supplier=Acme+Sdn+Bhd',
+    );
+  });
+
+  it('serializes search filters', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ items: [], total: 0, page: 1, page_size: 5, query: 'INV 1', sort: 'relevance' }),
+    );
+
+    await searchRecords({
+      q: 'INV 1',
+      types: 'invoice,payment',
+      currency: 'MYR',
+      page: 1,
+      page_size: 5,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/search?q=INV+1&types=invoice%2Cpayment&currency=MYR&page=1&page_size=5',
+      { headers: { Accept: 'application/json' } },
+    );
+  });
+
+  it('serializes exception filters and comparison identifiers', async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ items: [], total: 0, page: 1, page_size: 25 }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          currency: 'MYR',
+          base: {},
+          compare: {},
+          deltas: {},
+        }),
+      );
+
+    await listExceptions({ status: 'open', currency: 'MYR', sort: 'updated' });
+    await compareReconciliations({ base: 'base-id', compare: 'compare-id' });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/exceptions?status=open&currency=MYR&sort=updated',
+      { headers: { Accept: 'application/json' } },
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/reconciliations/compare?base=base-id&compare=compare-id',
+      { headers: { Accept: 'application/json' } },
+    );
   });
 });

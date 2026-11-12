@@ -1,12 +1,28 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, FileSearch, Home, Menu, Plus, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  FileBarChart2,
+  FileSearch,
+  History,
+  Home,
+  Menu,
+  Plus,
+  ShieldAlert,
+  Upload,
+  X,
+} from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { GlobalSearch } from '@/components/GlobalSearch';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const NAVIGATION = [
   { to: '/', label: 'Home', icon: Home },
-  { to: '/reconciliations/new', label: 'Reconciliation', icon: Plus },
+  { to: '/reconciliations/new', label: 'New reconciliation', icon: Plus },
+  { to: '/reconciliations', label: 'History', icon: History },
+  { to: '/exceptions', label: 'Exceptions', icon: ShieldAlert },
+  { to: '/imports', label: 'Imports', icon: Upload },
+  { to: '/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/findings', label: 'Findings', icon: FileSearch },
 ];
 
@@ -15,7 +31,10 @@ function isNavigationActive(pathname: string, target: string): boolean {
     return pathname === '/';
   }
   if (target === '/reconciliations/new') {
-    return pathname.startsWith('/reconciliations');
+    return pathname === '/reconciliations/new';
+  }
+  if (target === '/reconciliations') {
+    return pathname === '/reconciliations' || /^\/reconciliations\/(?!new$|compare$)[^/]+$/.test(pathname);
   }
   return pathname.startsWith(target);
 }
@@ -197,7 +216,7 @@ export function AppShell() {
       ) : null}
 
       <div className="lg:pl-[248px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-6 lg:hidden">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:gap-3 sm:px-6">
           <Button
             variant="ghost"
             size="icon"
@@ -209,10 +228,21 @@ export function AppShell() {
             <Menu aria-hidden="true" />
           </Button>
 
-          <span className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground lg:hidden">
+          <Link to="/" className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="Reconly home">
             <img src="/reconly-logo.svg" alt="" className="h-6 w-6 rounded object-cover" />
-            Reconly
-          </span>
+          </Link>
+
+          <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-3 lg:justify-start">
+            <GlobalSearch className="max-w-2xl" />
+          </div>
+
+          <Link
+            to="/reconciliations/new"
+            className={cn(buttonVariants({ size: 'sm' }), 'hidden shrink-0 sm:inline-flex')}
+          >
+            <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+            New run
+          </Link>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
