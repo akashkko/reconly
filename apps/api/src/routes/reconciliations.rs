@@ -1,7 +1,10 @@
 use std::str::FromStr;
 
 use axum::{
-    extract::{Path, State},
+    extract::{
+        rejection::{JsonRejection, PathRejection},
+        Path, State,
+    },
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
@@ -39,8 +42,13 @@ const HISTORY_LIMIT: i64 = 50;
 )]
 pub async fn create_reconciliation(
     State(state): State<AppState>,
-    Json(request): Json<CreateReconciliationRequest>,
+    payload: Result<Json<CreateReconciliationRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ReconciliationDetailDto>), AppError> {
+    let Json(request) = payload.map_err(|_| {
+        AppError::InvalidRequest(
+            "The request body must be valid JSON matching the API contract.".to_string(),
+        )
+    })?;
     let config = ReconciliationConfig {
         date_window_days: request.date_window_days.unwrap_or(DEFAULT_DATE_WINDOW_DAYS),
         amount_tolerance: parse_tolerance(request.amount_tolerance.as_deref())?,
@@ -69,7 +77,15 @@ pub async fn create_reconciliation(
 
     let invoices = db::load_invoices(&state.pool, request.invoice_import_id).await?;
     let payments = db::load_payments(&state.pool, request.payment_import_id).await?;
-    let report = reconcile(&invoices, &payments, &config)?;
+    let engine_config = config.clone();
+    let report =
+        tokio::task::spawn_blocking(move || reconcile(&invoices, &payments, &engine_config))
+            .await
+            .map_err(|error| {
+                AppError::Internal(format!(
+                    "The reconciliation task could not complete: {error}"
+                ))
+            })??;
 
     let id = Uuid::new_v4();
     let mut transaction = state.pool.begin().await?;
@@ -127,17 +143,29 @@ pub async fn create_reconciliation(
         });
         let invoice_amount = result.invoice.as_ref().map(|invoice| invoice.amount);
         let payment_amount = result.payment.as_ref().map(|payment| payment.amount);
+        let currency = result
+            .invoice
+            .as_ref()
+            .map(|invoice| invoice.currency.as_str())
+            .or_else(|| {
+                result
+                    .payment
+                    .as_ref()
+                    .map(|payment| payment.currency.as_str())
+            })
+            .unwrap_or("MYR");
 
         sqlx::query(
             "INSERT INTO reconciliation_results
-             (id, reconciliation_id, result_order, status, invoice_number, payment_reference, supplier_name,
+             (id, reconciliation_id, result_order, status, currency, invoice_number, payment_reference, supplier_name,
               invoice_amount, payment_amount, variance, explanation, review_required, criteria, invoice, payment)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
         )
         .bind(Uuid::new_v4())
         .bind(id)
         .bind(result_order)
         .bind(result.status.as_str())
+        .bind(currency)
         .bind(invoice_number)
         .bind(payment_reference)
         .bind(supplier_name)
@@ -195,8 +223,11 @@ pub async fn list_reconciliations(
 )]
 pub async fn get_reconciliation(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<ReconciliationDetailDto>, AppError> {
+    let Path(id) = id.map_err(|_| {
+        AppError::InvalidRequest("The reconciliation ID must be a valid UUID.".to_string())
+    })?;
     load_detail(&state, id)
         .await?
         .map(Json)
@@ -215,8 +246,11 @@ pub async fn get_reconciliation(
 )]
 pub async fn export_reconciliation(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AppError> {
+    let Path(id) = id.map_err(|_| {
+        AppError::InvalidRequest("The reconciliation ID must be a valid UUID.".to_string())
+    })?;
     let detail = load_detail(&state, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Reconciliation '{id}' was not found.")))?;

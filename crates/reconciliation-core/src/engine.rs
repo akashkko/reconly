@@ -1,11 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rust_decimal::Decimal;
 
 use crate::error::CoreError;
 use crate::model::{
-    InvoiceRecord, MatchCriteria, PaymentRecord, ReconciliationConfig, ReconciliationReport,
-    ReconciliationResult, ReconciliationStatus, ReconciliationSummary,
+    is_supported_currency, max_amount, InvoiceRecord, MatchCriteria, PaymentRecord,
+    ReconciliationConfig, ReconciliationReport, ReconciliationResult, ReconciliationStatus,
+    ReconciliationSummary,
 };
 use crate::normalize::{normalize_reference, normalize_supplier};
 
@@ -15,20 +16,33 @@ const MAX_DATE_WINDOW_DAYS: u32 = 365;
 ///
 /// The rules are deliberately simple and explainable:
 /// 1. Duplicate invoices and payments are detected first.
-/// 2. A payment is matched to an invoice by invoice reference first; supplier
-///    disambiguates multiple invoices with the same reference.
+/// 2. Exact-reference/exact-supplier matches are prioritized so a later
+///    definitive payment cannot be blocked by an earlier ambiguous or
+///    mismatched one.
 /// 3. Amount, currency and date criteria are then evaluated and the most
 ///    specific discrepancy is reported.
-/// 4. Payments without an invoice reference are never auto-approved. A unique
+/// 4. Ambiguous, supplier-mismatched and currency-mismatched outcomes do not
+///    consume the invoice; it remains available for a definitive payment.
+/// 5. Payments without an invoice reference are never auto-approved. A unique
 ///    supplier/amount/date candidate is reported as ambiguous and requires
 ///    manual review.
-/// 5. Invoices left unmatched are reported as missing payments.
+/// 6. Invoices still unmatched at the end are reported as missing payments.
 pub fn reconcile(
     invoices: &[InvoiceRecord],
     payments: &[PaymentRecord],
     config: &ReconciliationConfig,
 ) -> Result<ReconciliationReport, CoreError> {
     validate_config(config)?;
+    validate_inputs(invoices, payments)?;
+
+    let invoice_suppliers: Vec<String> = invoices
+        .iter()
+        .map(|invoice| normalize_supplier(&invoice.supplier_name))
+        .collect();
+    let payment_suppliers: Vec<String> = payments
+        .iter()
+        .map(|payment| normalize_supplier(&payment.supplier_name))
+        .collect();
 
     let mut summary = ReconciliationSummary {
         invoices_total: invoices.len(),
@@ -38,43 +52,60 @@ pub fn reconcile(
     let mut results = Vec::new();
     let mut consumed = vec![false; invoices.len()];
 
-    let duplicate_invoices = mark_duplicate_invoices(invoices, &mut results, &mut summary);
-    let duplicate_payments = mark_duplicate_payments(payments, config.date_window_days);
+    let duplicate_invoices =
+        mark_duplicate_invoices(invoices, &invoice_suppliers, &mut results, &mut summary)?;
+    let duplicate_payments =
+        mark_duplicate_payments(payments, &payment_suppliers, config.date_window_days);
     let invoice_index = index_invoices(invoices);
+    let supplier_index = index_invoices_by_supplier_currency(invoices, &invoice_suppliers);
+    let mut payment_results: Vec<Option<ReconciliationResult>> = vec![None; payments.len()];
 
     for (position, payment) in payments.iter().enumerate() {
         if duplicate_payments[position] {
-            let reference = payment_reference_label(payment);
-            let result = ReconciliationResult {
-                status: ReconciliationStatus::DuplicatePayment,
-                invoice: None,
-                payment: Some(payment.clone()),
-                criteria: MatchCriteria {
-                    invoice_reference_matched: payment.invoice_reference.is_some(),
-                    supplier_matched: true,
-                    amount_matched: true,
-                    currency_matched: true,
-                    possible_match_count: 0,
-                    ..MatchCriteria::default()
-                },
-                explanation: format!(
-                    "Payment {reference} duplicates an earlier payment with the same supplier, amount, currency and invoice reference within the date window. It requires manual review."
-                ),
-                review_required: true,
-            };
-            push_result(&mut results, &mut summary, result);
             continue;
         }
-
-        let result = match_payment(
+        if let Some(result) = match_exact_reference(
             invoices,
             payment,
+            &payment_suppliers[position],
+            &invoice_suppliers,
             &invoice_index,
             &mut consumed,
             &duplicate_invoices,
             config,
-        );
-        push_result(&mut results, &mut summary, result);
+        ) {
+            payment_results[position] = Some(result);
+        }
+    }
+
+    for (position, payment) in payments.iter().enumerate() {
+        let result = if let Some(result) = payment_results[position].take() {
+            result
+        } else if duplicate_payments[position] {
+            duplicate_payment_result(payment)
+        } else if payment.invoice_reference.is_some() {
+            match_payment(
+                invoices,
+                payment,
+                &payment_suppliers[position],
+                &invoice_suppliers,
+                &invoice_index,
+                &mut consumed,
+                &duplicate_invoices,
+                config,
+            )
+        } else {
+            match_without_reference(
+                invoices,
+                payment,
+                &payment_suppliers[position],
+                &supplier_index,
+                &mut consumed,
+                &duplicate_invoices,
+                config,
+            )
+        };
+        push_result(&mut results, &mut summary, result)?;
     }
 
     for (position, invoice) in invoices.iter().enumerate() {
@@ -102,7 +133,7 @@ pub fn reconcile(
             ),
             review_required: true,
         };
-        push_result(&mut results, &mut summary, result);
+        push_result(&mut results, &mut summary, result)?;
     }
 
     Ok(ReconciliationReport { results, summary })
@@ -124,21 +155,89 @@ fn validate_config(config: &ReconciliationConfig) -> Result<(), CoreError> {
             "amount_tolerance must have at most two decimal places".to_string(),
         ));
     }
+    if config.amount_tolerance > max_amount() {
+        return Err(CoreError::InvalidConfig(
+            "amount_tolerance exceeds the maximum supported amount".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_inputs(
+    invoices: &[InvoiceRecord],
+    payments: &[PaymentRecord],
+) -> Result<(), CoreError> {
+    for invoice in invoices {
+        validate_amount(
+            invoice.amount,
+            "invoice",
+            invoice.source_row,
+            &invoice.invoice_number,
+        )?;
+        if !is_supported_currency(&invoice.currency) {
+            return Err(CoreError::InvalidInput(format!(
+                "invoice '{}' has unsupported currency '{}'",
+                invoice.invoice_number, invoice.currency
+            )));
+        }
+    }
+    for payment in payments {
+        validate_amount(
+            payment.amount,
+            "payment",
+            payment.source_row,
+            payment
+                .payment_reference
+                .as_deref()
+                .unwrap_or("without reference"),
+        )?;
+        if !is_supported_currency(&payment.currency) {
+            return Err(CoreError::InvalidInput(format!(
+                "payment at source row {} has unsupported currency '{}'",
+                payment.source_row, payment.currency
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_amount(
+    amount: Decimal,
+    kind: &str,
+    source_row: usize,
+    label: &str,
+) -> Result<(), CoreError> {
+    if amount <= Decimal::ZERO {
+        return Err(CoreError::InvalidInput(format!(
+            "{kind} '{label}' at source row {source_row} must have a positive amount"
+        )));
+    }
+    if amount.normalize().scale() > 2 {
+        return Err(CoreError::InvalidInput(format!(
+            "{kind} '{label}' at source row {source_row} has more than two decimal places"
+        )));
+    }
+    if amount > max_amount() {
+        return Err(CoreError::InvalidInput(format!(
+            "{kind} '{label}' at source row {source_row} exceeds the maximum supported amount"
+        )));
+    }
     Ok(())
 }
 
 fn mark_duplicate_invoices(
     invoices: &[InvoiceRecord],
+    invoice_suppliers: &[String],
     results: &mut Vec<ReconciliationResult>,
     summary: &mut ReconciliationSummary,
-) -> Vec<bool> {
+) -> Result<Vec<bool>, CoreError> {
     let mut duplicate = vec![false; invoices.len()];
     let mut groups: HashMap<(String, String, String), Vec<usize>> = HashMap::new();
 
     for (position, invoice) in invoices.iter().enumerate() {
         let key = (
             normalize_reference(&invoice.invoice_number),
-            normalize_supplier(&invoice.supplier_name),
+            invoice_suppliers[position].clone(),
             invoice.currency.clone(),
         );
         groups.entry(key).or_default().push(position);
@@ -174,20 +273,24 @@ fn mark_duplicate_invoices(
                 ),
                 review_required: true,
             };
-            push_result(results, summary, result);
+            push_result(results, summary, result)?;
         }
     }
 
-    duplicate
+    Ok(duplicate)
 }
 
-fn mark_duplicate_payments(payments: &[PaymentRecord], date_window_days: u32) -> Vec<bool> {
+fn mark_duplicate_payments(
+    payments: &[PaymentRecord],
+    payment_suppliers: &[String],
+    date_window_days: u32,
+) -> Vec<bool> {
     let mut duplicate = vec![false; payments.len()];
     let mut buckets: HashMap<(String, Decimal, String), Vec<usize>> = HashMap::new();
 
     for (position, payment) in payments.iter().enumerate() {
         let key = (
-            normalize_supplier(&payment.supplier_name),
+            payment_suppliers[position].clone(),
             payment.amount,
             payment.currency.clone(),
         );
@@ -235,9 +338,61 @@ fn index_invoices(invoices: &[InvoiceRecord]) -> HashMap<String, Vec<usize>> {
     index
 }
 
+fn index_invoices_by_supplier_currency(
+    invoices: &[InvoiceRecord],
+    invoice_suppliers: &[String],
+) -> HashMap<(String, String), Vec<usize>> {
+    let mut index: HashMap<(String, String), Vec<usize>> = HashMap::new();
+    for (position, invoice) in invoices.iter().enumerate() {
+        index
+            .entry((
+                invoice_suppliers[position].clone(),
+                invoice.currency.clone(),
+            ))
+            .or_default()
+            .push(position);
+    }
+    index
+}
+
+#[allow(clippy::too_many_arguments)]
+fn match_exact_reference(
+    invoices: &[InvoiceRecord],
+    payment: &PaymentRecord,
+    payment_supplier: &str,
+    invoice_suppliers: &[String],
+    invoice_index: &HashMap<String, Vec<usize>>,
+    consumed: &mut [bool],
+    duplicate_invoices: &[bool],
+    config: &ReconciliationConfig,
+) -> Option<ReconciliationResult> {
+    let reference = payment.invoice_reference.as_deref()?;
+    let candidates = invoice_index.get(&normalize_reference(reference))?;
+    let available: Vec<usize> = candidates
+        .iter()
+        .copied()
+        .filter(|&position| !consumed[position] && !duplicate_invoices[position])
+        .collect();
+    let exact: Vec<usize> = available
+        .into_iter()
+        .filter(|&position| invoice_suppliers[position] == payment_supplier)
+        .collect();
+
+    if exact.len() != 1 {
+        return None;
+    }
+
+    let position = exact[0];
+    consumed[position] = true;
+    Some(evaluate_pair(&invoices[position], payment, config))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn match_payment(
     invoices: &[InvoiceRecord],
     payment: &PaymentRecord,
+    payment_supplier: &str,
+    invoice_suppliers: &[String],
     invoice_index: &HashMap<String, Vec<usize>>,
     consumed: &mut [bool],
     duplicate_invoices: &[bool],
@@ -246,17 +401,31 @@ fn match_payment(
     match payment.invoice_reference.as_deref() {
         Some(reference) => {
             let key = normalize_reference(reference);
-            let candidates = invoice_index.get(&key).cloned().unwrap_or_default();
+            let candidates = invoice_index.get(&key);
             let available: Vec<usize> = candidates
-                .into_iter()
-                .filter(|&position| !consumed[position] && !duplicate_invoices[position])
-                .collect();
+                .map(|positions| {
+                    positions
+                        .iter()
+                        .copied()
+                        .filter(|&position| !consumed[position] && !duplicate_invoices[position])
+                        .collect()
+                })
+                .unwrap_or_default();
 
             if available.is_empty() {
-                let reason = if invoice_index.contains_key(&key) {
-                    "the referenced invoice has already been matched or is a duplicate"
-                } else {
-                    "no invoice with that number was imported"
+                let reason = match candidates {
+                    None => "no invoice with that number was imported",
+                    Some(positions) if positions.iter().any(|&position| consumed[position]) => {
+                        "the referenced invoice has already been matched"
+                    }
+                    Some(positions)
+                        if positions
+                            .iter()
+                            .any(|&position| duplicate_invoices[position]) =>
+                    {
+                        "the referenced invoice is a duplicate"
+                    }
+                    Some(_) => "no available invoice matches that reference",
                 };
                 return ReconciliationResult {
                     status: ReconciliationStatus::UnmatchedPayment,
@@ -279,10 +448,7 @@ fn match_payment(
             let supplier_matches: Vec<usize> = available
                 .iter()
                 .copied()
-                .filter(|&position| {
-                    normalize_supplier(&invoices[position].supplier_name)
-                        == normalize_supplier(&payment.supplier_name)
-                })
+                .filter(|&position| invoice_suppliers[position] == payment_supplier)
                 .collect();
 
             let chosen = if supplier_matches.len() == 1 {
@@ -295,8 +461,15 @@ fn match_payment(
 
             match chosen {
                 Some(position) => {
-                    consumed[position] = true;
-                    evaluate_pair(&invoices[position], payment, config)
+                    let result = evaluate_pair(&invoices[position], payment, config);
+                    if !matches!(
+                        result.status,
+                        ReconciliationStatus::SupplierMismatch
+                            | ReconciliationStatus::CurrencyMismatch
+                    ) {
+                        consumed[position] = true;
+                    }
+                    result
                 }
                 None => {
                     let count = available.len();
@@ -328,34 +501,47 @@ fn match_payment(
                 }
             }
         }
-        None => match_without_reference(invoices, payment, consumed, duplicate_invoices, config),
+        None => match_without_reference(
+            invoices,
+            payment,
+            payment_supplier,
+            &HashMap::new(),
+            consumed,
+            duplicate_invoices,
+            config,
+        ),
     }
 }
 
 fn match_without_reference(
     invoices: &[InvoiceRecord],
     payment: &PaymentRecord,
+    payment_supplier: &str,
+    supplier_index: &HashMap<(String, String), Vec<usize>>,
     consumed: &mut [bool],
     duplicate_invoices: &[bool],
     config: &ReconciliationConfig,
 ) -> ReconciliationResult {
-    let probable: Vec<usize> = invoices
-        .iter()
-        .enumerate()
-        .filter(|(position, invoice)| {
-            !consumed[*position]
-                && !duplicate_invoices[*position]
-                && normalize_supplier(&invoice.supplier_name)
-                    == normalize_supplier(&payment.supplier_name)
-                && invoice.currency == payment.currency
-                && (payment.amount - invoice.amount).abs() <= config.amount_tolerance
-                && (payment.payment_date - invoice.invoice_date)
-                    .num_days()
-                    .abs()
-                    <= i64::from(config.date_window_days)
+    let key = (payment_supplier.to_string(), payment.currency.clone());
+    let probable: Vec<usize> = supplier_index
+        .get(&key)
+        .map(|positions| {
+            positions
+                .iter()
+                .copied()
+                .filter(|&position| {
+                    !consumed[position]
+                        && !duplicate_invoices[position]
+                        && (payment.amount - invoices[position].amount).abs()
+                            <= config.amount_tolerance
+                        && (payment.payment_date - invoices[position].invoice_date)
+                            .num_days()
+                            .abs()
+                            <= i64::from(config.date_window_days)
+                })
+                .collect()
         })
-        .map(|(position, _)| position)
-        .collect();
+        .unwrap_or_default();
 
     if probable.len() == 1 {
         let position = probable[0];
@@ -415,6 +601,27 @@ fn match_without_reference(
         criteria: MatchCriteria::default(),
         explanation: format!(
             "Payment {} has no invoice reference and no supplier/amount/date candidate was found.",
+            payment_reference_label(payment)
+        ),
+        review_required: true,
+    }
+}
+
+fn duplicate_payment_result(payment: &PaymentRecord) -> ReconciliationResult {
+    ReconciliationResult {
+        status: ReconciliationStatus::DuplicatePayment,
+        invoice: None,
+        payment: Some(payment.clone()),
+        criteria: MatchCriteria {
+            invoice_reference_matched: payment.invoice_reference.is_some(),
+            supplier_matched: true,
+            amount_matched: true,
+            currency_matched: true,
+            possible_match_count: 0,
+            ..MatchCriteria::default()
+        },
+        explanation: format!(
+            "Payment {} duplicates an earlier payment with the same supplier, amount, currency and invoice reference within the date window. It requires manual review.",
             payment_reference_label(payment)
         ),
         review_required: true,
@@ -528,15 +735,16 @@ fn push_result(
     results: &mut Vec<ReconciliationResult>,
     summary: &mut ReconciliationSummary,
     result: ReconciliationResult,
-) {
+) -> Result<(), CoreError> {
     match result.status {
         ReconciliationStatus::Matched => {
             summary.matched += 1;
             if let Some(invoice) = &result.invoice {
-                *summary
-                    .matched_by_currency
-                    .entry(invoice.currency.clone())
-                    .or_default() += invoice.amount;
+                add_currency_total(
+                    &mut summary.matched_by_currency,
+                    &invoice.currency,
+                    invoice.amount,
+                )?;
             }
         }
         ReconciliationStatus::AmountDiscrepancy => summary.amount_discrepancies += 1,
@@ -561,15 +769,30 @@ fn push_result(
                     .as_ref()
                     .is_some_and(|payment| payment.currency == invoice.currency)
                 {
-                    *summary
-                        .variance_by_currency
-                        .entry(invoice.currency.clone())
-                        .or_default() += variance.abs();
+                    add_currency_total(
+                        &mut summary.variance_by_currency,
+                        &invoice.currency,
+                        variance.abs(),
+                    )?;
                 }
             }
         }
     }
     results.push(result);
+    Ok(())
+}
+
+fn add_currency_total(
+    totals: &mut BTreeMap<String, Decimal>,
+    currency: &str,
+    amount: Decimal,
+) -> Result<(), CoreError> {
+    let current = totals.get(currency).copied().unwrap_or_default();
+    let next = current
+        .checked_add(amount)
+        .ok_or(CoreError::NumericOverflow)?;
+    totals.insert(currency.to_string(), next);
+    Ok(())
 }
 
 fn money(value: Decimal) -> String {

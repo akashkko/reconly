@@ -4,7 +4,8 @@ use chrono::NaiveDate;
 use proptest::prelude::*;
 use reconciliation_core::engine::reconcile;
 use reconciliation_core::model::{
-    InvoiceRecord, PaymentRecord, ReconciliationConfig, ReconciliationReport, ReconciliationStatus,
+    max_amount, InvoiceRecord, PaymentRecord, ReconciliationConfig, ReconciliationReport,
+    ReconciliationStatus,
 };
 use rust_decimal::Decimal;
 
@@ -536,4 +537,162 @@ proptest! {
         prop_assert!(report.results.iter().all(|r| !r.explanation.is_empty()));
         prop_assert_eq!(status_total(&report), report.results.len());
     }
+}
+
+#[test]
+fn exact_reference_wins_over_earlier_reference_less_candidate() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let payments = vec![
+        payment(None, Some("PAY-001"), "Acme Ltd", "2026-01-02", "100.00"),
+        payment(
+            Some("INV-001"),
+            Some("PAY-002"),
+            "Acme Ltd",
+            "2026-01-02",
+            "100.00",
+        ),
+    ];
+
+    let report = run(&invoices, &payments);
+
+    assert_eq!(report.summary.matched, 1);
+    assert_eq!(report.summary.ambiguous_matches, 0);
+    assert_eq!(report.summary.unmatched_payments, 1);
+    assert!(
+        report
+            .results
+            .iter()
+            .any(|result| result.status == ReconciliationStatus::Matched
+                && result
+                    .payment
+                    .as_ref()
+                    .and_then(|p| p.payment_reference.as_deref())
+                    == Some("PAY-002")),
+        "the exact-reference payment should win: {:?}",
+        report.results
+    );
+}
+
+#[test]
+fn exact_reference_wins_after_an_earlier_supplier_mismatch() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let payments = vec![
+        payment(
+            Some("INV-001"),
+            Some("PAY-001"),
+            "Other Ltd",
+            "2026-01-02",
+            "100.00",
+        ),
+        payment(
+            Some("INV-001"),
+            Some("PAY-002"),
+            "Acme Ltd",
+            "2026-01-02",
+            "100.00",
+        ),
+    ];
+
+    let report = run(&invoices, &payments);
+
+    assert_eq!(report.summary.supplier_mismatches, 0);
+    assert_eq!(report.summary.unmatched_payments, 1);
+    assert_eq!(report.summary.matched, 1);
+    assert_eq!(report.summary.missing_payments, 0);
+    assert!(report
+        .results
+        .iter()
+        .any(|result| result.status == ReconciliationStatus::Matched
+            && result
+                .payment
+                .as_ref()
+                .and_then(|p| p.payment_reference.as_deref())
+                == Some("PAY-002")));
+}
+
+#[test]
+fn supplier_mismatch_leaves_invoice_open_for_missing_payment_review() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let payments = vec![payment(
+        Some("INV-001"),
+        Some("PAY-001"),
+        "Other Ltd",
+        "2026-01-02",
+        "100.00",
+    )];
+
+    let report = run(&invoices, &payments);
+
+    assert_eq!(report.summary.supplier_mismatches, 1);
+    assert_eq!(report.summary.missing_payments, 1);
+    assert_eq!(report.summary.matched, 0);
+}
+
+#[test]
+fn a_second_exact_payment_reports_the_actual_consumption_reason() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let payments = vec![
+        payment(
+            Some("INV-001"),
+            Some("PAY-001"),
+            "Acme Ltd",
+            "2026-01-02",
+            "100.00",
+        ),
+        payment(
+            Some("INV-001"),
+            Some("PAY-002"),
+            "Acme Ltd",
+            "2026-01-02",
+            "101.00",
+        ),
+    ];
+
+    let report = run(&invoices, &payments);
+    let second = report
+        .results
+        .iter()
+        .find(|result| {
+            result
+                .payment
+                .as_ref()
+                .and_then(|p| p.payment_reference.as_deref())
+                == Some("PAY-002")
+        })
+        .expect("second payment result");
+
+    assert_eq!(second.status, ReconciliationStatus::UnmatchedPayment);
+    assert!(second.explanation.contains("already been matched"));
+    assert!(!second.explanation.contains("or is a duplicate"));
+}
+
+#[test]
+fn repeated_runs_are_byte_for_byte_deterministic() {
+    let invoices = vec![
+        invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00"),
+        invoice("INV-002", "Beta Ltd", "2026-01-02", "200.00"),
+    ];
+    let payments = vec![
+        payment(
+            Some("INV-001"),
+            Some("PAY-001"),
+            "Acme Ltd",
+            "2026-01-03",
+            "100.00",
+        ),
+        payment(None, Some("PAY-002"), "Beta Ltd", "2026-01-03", "200.00"),
+    ];
+
+    let first = run(&invoices, &payments);
+    let second = run(&invoices, &payments);
+    assert_eq!(first, second);
+}
+
+#[test]
+fn rejects_amounts_above_the_database_limit() {
+    let mut huge = invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00");
+    huge.amount = max_amount() + d("0.01");
+
+    let error = reconcile(&[huge], &[], &default_config()).expect_err("amount must be rejected");
+    assert!(error.to_string().contains("maximum supported amount"));
 }

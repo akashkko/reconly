@@ -1,8 +1,12 @@
 import type {
+  AnalyticsQuery,
+  AnalyticsResponse,
   ApiError,
   ApiErrorDetail,
   ColumnMapping,
   CreateReconciliationInput,
+  FindingsQuery,
+  FindingsResponse,
   ImportBatch,
   ImportKind,
   ReconciliationDetail,
@@ -185,6 +189,43 @@ export async function getReconciliation(id: string): Promise<ReconciliationDetai
   return request<ReconciliationDetail>(`/v1/reconciliations/${encodeURIComponent(id)}`, {
     headers: JSON_HEADERS,
   });
+}
+
+function queryString(params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') {
+      query.set(key, String(value));
+    }
+  }
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : '';
+}
+
+export async function getAnalytics(query: AnalyticsQuery): Promise<AnalyticsResponse> {
+  return request<AnalyticsResponse>(
+    `/v1/analytics${queryString({
+      from: query.from,
+      to: query.to,
+      currency: query.currency,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
+}
+
+export async function getFindings(query: FindingsQuery = {}): Promise<FindingsResponse> {
+  return request<FindingsResponse>(
+    `/v1/findings${queryString({
+      status: query.status,
+      group: query.group,
+      currency: query.currency,
+      from: query.from,
+      to: query.to,
+      limit: query.limit,
+      offset: query.offset,
+    })}`,
+    { headers: JSON_HEADERS },
+  );
 }
 
 export function exportUrl(id: string): string {

@@ -30,17 +30,17 @@ Principles:
 
 ## 2. Current baseline
 
-The `reconciliation-core` crate is implemented and has **31 passing tests**:
+The `reconciliation-core` crate is implemented and has **49 passing tests**:
 
 | Area | Count | Location |
 | --- | --- | --- |
-| Engine behaviour tests | 15 | `crates/reconciliation-core/tests/engine_tests.rs` |
+| Engine behaviour tests | 22 | `crates/reconciliation-core/tests/engine_tests.rs` |
 | Engine property tests (`proptest`) | 2 | `crates/reconciliation-core/tests/engine_tests.rs` |
-| CSV import integration tests | 9 | `crates/reconciliation-core/tests/csv_tests.rs` |
-| Unit tests (normalisation + parser helpers) | 5 | `src/normalize.rs`, `src/csv_import.rs` |
+| CSV import integration tests | 19 | `crates/reconciliation-core/tests/csv_tests.rs` |
+| Unit tests (normalisation + parser helpers) | 6 | `src/normalize.rs`, `src/csv_import.rs` |
 
-API, frontend and E2E suites are introduced with the components they cover
-(Phases 2–4). This document defines the target stratification and gates.
+API (16 integration), frontend (53 unit/component) and Playwright E2E suites are implemented and run in CI.
+This document defines the target stratification and gates.
 
 ## 3. Test pyramid
 

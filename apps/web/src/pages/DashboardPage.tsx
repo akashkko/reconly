@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { AnalyticsBento } from '@/components/ui/analytics-bento';
+import { CurrencySelect } from '@/components/CurrencySelect';
 import { CurrencyTotals } from '@/components/CurrencyTotals';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -16,49 +19,48 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { listReconciliations } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { getAnalytics, listReconciliations } from '@/lib/api';
+import { formatDateTime, formatMoney, statusLabel } from '@/lib/format';
+import { getGreeting } from '@/lib/greeting';
 import { cn } from '@/lib/utils';
-import type { ReconciliationListItem } from '@/types';
+import type {
+  AnalyticsResponse,
+  ReconciliationListItem,
+  ReconciliationStatus,
+} from '@/types';
 
-function Kpi({ label, value, detail }: { label: string; value: string; detail: string }) {
-  return (
-    <div className="bg-card p-5">
-      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-2 text-[28px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
-        {value}
-      </p>
-      <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{detail}</p>
-    </div>
-  );
+const RANGE_OPTIONS = [
+  { value: '30', label: 'Last 30 days' },
+  { value: '90', label: 'Last 90 days' },
+  { value: '365', label: 'Last 12 months' },
+] as const;
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((item) => (
-          <div key={item} className="bg-card p-5">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="mt-3 h-7 w-16" />
-            <Skeleton className="mt-2 h-3 w-32" />
-          </div>
-        ))}
-      </div>
-      <div className="rounded-lg border border-border bg-card">
-        <div className="border-b border-border p-5">
-          <Skeleton className="h-4 w-28" />
-        </div>
-        <div className="space-y-4 p-5">
-          {[0, 1, 2].map((item) => (
-            <Skeleton key={item} className="h-10 w-full" />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+function rangeFromDays(days: number): { from: string; to: string } {
+  const to = new Date();
+  const from = new Date(to);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { from: isoDate(from), to: isoDate(to) };
+}
+
+function monthLabel(month: string): string {
+  const date = new Date(`${month}T00:00:00Z`);
+  return new Intl.DateTimeFormat('en-MY', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+function monthBounds(month: string): { from: string; to: string } {
+  const date = new Date(`${month}T00:00:00Z`);
+  const year = date.getUTCFullYear();
+  const monthIndex = date.getUTCMonth();
+  const end = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return { from: month, to: isoDate(end) };
 }
 
 function RunOutcome({ item }: { item: ReconciliationListItem }) {
@@ -72,10 +74,7 @@ function RunOutcome({ item }: { item: ReconciliationListItem }) {
       <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
         <span
           aria-hidden="true"
-          className={cn(
-            'h-1 w-1 rounded-full',
-            hasReview ? 'bg-warning' : 'bg-success',
-          )}
+          className={cn('h-1 w-1 rounded-full', hasReview ? 'bg-warning' : 'bg-success')}
         />
         {hasReview ? `${item.summary.review_required} need review` : 'No review required'}
       </p>
@@ -83,18 +82,159 @@ function RunOutcome({ item }: { item: ReconciliationListItem }) {
   );
 }
 
+function AnalyticsSkeleton() {
+  return (
+    <div className="grid grid-cols-12 gap-4" aria-label="Loading analytics">
+      {[0, 1, 2, 3].map((item) => (
+        <div
+          key={item}
+          className={cn(
+            'rounded-[20px] border border-border bg-card p-5 sm:p-6',
+            item < 2 ? 'col-span-12 lg:col-span-6' : 'col-span-12 lg:col-span-6',
+          )}
+        >
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="mt-3 h-8 w-32" />
+          <Skeleton className="mt-4 h-[150px] w-full rounded-xl" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RecentRuns({
+  items,
+  loading,
+  onRefresh,
+}: {
+  items: ReconciliationListItem[];
+  loading: boolean;
+  onRefresh: () => void;
+}) {
+  const isCompact = useMediaQuery('(max-width: 1199px)');
+  const recent = useMemo(
+    () =>
+      [...items]
+        .sort((left, right) => right.created_at.localeCompare(left.created_at))
+        .slice(0, 8),
+    [items],
+  );
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-tight">Recent runs</h2>
+          <p className="mt-0.5 text-[12px] text-muted-foreground">
+            Latest reconciliations across all currencies
+          </p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
+          <RefreshCw aria-hidden="true" className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+          Refresh
+        </Button>
+      </div>
+
+      {isCompact ? (
+        <div className="divide-y divide-border">
+          {recent.map((item) => (
+            <Link
+              key={item.id}
+              to={`/reconciliations/${item.id}`}
+              className="block p-4 transition-colors hover:bg-secondary/40"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium">{formatDateTime(item.created_at)}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                    {item.id.slice(0, 8)}
+                  </p>
+                </div>
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <RunOutcome item={item} />
+                <CurrencyTotals totals={item.summary.matched_by_currency} limit={2} />
+              </div>
+              <p className="mt-3 text-[11px] text-muted-foreground">
+                Window ±{item.config.date_window_days} days · Tolerance{' '}
+                {item.config.amount_tolerance}
+              </p>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <Table className="min-w-[820px]">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-5">Run</TableHead>
+              <TableHead>Settings</TableHead>
+              <TableHead>Outcome</TableHead>
+              <TableHead>Matched value</TableHead>
+              <TableHead className="w-12 pr-5">
+                <span className="sr-only">Open</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {recent.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell className="pl-5">
+                  <p className="text-[13px] font-medium">{formatDateTime(item.created_at)}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                    {item.id.slice(0, 8)}
+                  </p>
+                </TableCell>
+                <TableCell>
+                  <p className="text-[12px] text-foreground">
+                    Window ±{item.config.date_window_days} days
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    Tolerance {item.config.amount_tolerance}
+                  </p>
+                </TableCell>
+                <TableCell>
+                  <RunOutcome item={item} />
+                </TableCell>
+                <TableCell>
+                  <CurrencyTotals totals={item.summary.matched_by_currency} limit={2} />
+                </TableCell>
+                <TableCell className="pr-5 text-right">
+                  <Link
+                    to={`/reconciliations/${item.id}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                    aria-label={`Open reconciliation ${item.id.slice(0, 8)}`}
+                  >
+                    <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
 export function DashboardPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<ReconciliationListItem[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [rangeDays, setRangeDays] = useState(90);
+  const [currency, setCurrency] = useState('MYR');
+  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const isCompact = useMediaQuery('(max-width: 1023px)');
+
+  const { from, to } = useMemo(() => rangeFromDays(rangeDays), [rangeDays]);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-
+    setListLoading(true);
+    setListError(null);
     listReconciliations()
       .then((next) => {
         if (active) {
@@ -103,7 +243,7 @@ export function DashboardPage() {
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(
+          setListError(
             reason instanceof Error
               ? reason.message
               : 'Unable to load reconciliation history right now.',
@@ -112,59 +252,125 @@ export function DashboardPage() {
       })
       .finally(() => {
         if (active) {
-          setLoading(false);
+          setListLoading(false);
         }
       });
-
     return () => {
       active = false;
     };
   }, [refreshKey]);
 
-  const stats = useMemo(() => {
-    const list = items ?? [];
-    return {
-      total: list.length,
-      matched: list.reduce((sum, item) => sum + item.summary.matched, 0),
-      reviewRequired: list.reduce((sum, item) => sum + item.summary.review_required, 0),
-      findings: list.reduce(
-        (sum, item) =>
-          sum +
-          item.summary.matched +
-          item.summary.amount_discrepancies +
-          item.summary.date_discrepancies +
-          item.summary.supplier_mismatches +
-          item.summary.currency_mismatches +
-          item.summary.duplicate_payments +
-          item.summary.duplicate_invoices +
-          item.summary.missing_payments +
-          item.summary.unmatched_payments +
-          item.summary.ambiguous_matches,
-        0,
-      ),
+  useEffect(() => {
+    let active = true;
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    getAnalytics({ from, to, currency })
+      .then((next) => {
+        if (active) {
+          setAnalytics(next);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setAnalyticsError(
+            reason instanceof Error
+              ? reason.message
+              : 'Unable to load reconciliation analytics right now.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setAnalyticsLoading(false);
+        }
+      });
+    return () => {
+      active = false;
     };
-  }, [items]);
+  }, [currency, from, refreshKey, to]);
 
-  const recent = useMemo(
-    () =>
-      [...(items ?? [])]
-        .sort((left, right) => right.created_at.localeCompare(left.created_at))
-        .slice(0, 8),
-    [items],
-  );
+  const openFindings = (filter: {
+    status?: string;
+    group?: 'matched' | 'exception';
+    from?: string;
+    to?: string;
+  }) => {
+    const params = new URLSearchParams({
+      from: filter.from ?? from,
+      to: filter.to ?? to,
+      currency,
+    });
+    if (filter.status) {
+      params.set('status', filter.status);
+    }
+    if (filter.group) {
+      params.set('group', filter.group);
+    }
+    navigate(`/findings?${params.toString()}`);
+  };
 
-  const showInitialLoading = loading && items === null;
-  const showError = error !== null && (items === null || items.length === 0);
+  const exceptionItems = (analytics?.discrepancy_breakdown ?? [])
+    .filter((entry) => entry.count > 0 && entry.status !== 'matched')
+    .map((entry) => ({
+      status: entry.status,
+      label: statusLabel(entry.status as ReconciliationStatus),
+      count: entry.count,
+    }));
+
+  const exceptionTotal = exceptionItems.reduce((total, entry) => total + entry.count, 0);
+
+  const bentoData =
+    analytics === null
+      ? null
+      : {
+          currency,
+          matchedValue: {
+            total: formatMoney(analytics.matched_value.total, currency),
+            series: analytics.matched_value.series.map((point) => ({
+              label: point.bucket,
+              value: Number(point.value),
+              display: formatMoney(point.value, currency),
+            })),
+          },
+          activity: {
+            total: analytics.totals.matched + analytics.totals.exceptions,
+            series: analytics.activity.map((point) => ({
+              label: point.bucket,
+              matched: point.matched,
+              exceptions: point.exceptions,
+            })),
+          },
+          exceptions: { total: exceptionTotal, items: exceptionItems },
+          monthly: {
+            items: analytics.monthly_performance.map((point) => {
+              const bounds = monthBounds(point.month);
+              return {
+                label: monthLabel(point.month),
+                from: bounds.from,
+                to: bounds.to,
+                matched: point.matched,
+                exceptions: point.exceptions,
+              };
+            }),
+            sufficientHistory: analytics.sufficient_history,
+          },
+        };
+
+  const resetFilters = () => {
+    setRangeDays(90);
+    setCurrency('MYR');
+  };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 pt-6 sm:pt-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">
-            Reconciliation overview
+          <h1 className="text-[34px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[40px]">
+            {getGreeting()}
           </h1>
-          <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
-            Review supplier payment matches, investigate exceptions, and keep a clear audit trail.
+          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted-foreground">
+            Here&apos;s your reconciliation overview. Track your matched value, reconciliation
+            activity and exceptions across your supplier payments.
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants()}>
@@ -173,13 +379,40 @@ export function DashboardPage() {
         </Link>
       </div>
 
-      {showInitialLoading ? <DashboardSkeleton /> : null}
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+            Period
+          </span>
+          <Select
+            aria-label="Analytics period"
+            value={String(rangeDays)}
+            onChange={(event) => setRangeDays(Number(event.target.value))}
+            className="w-[160px]"
+          >
+            {RANGE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {from} → {to}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+            Currency
+          </span>
+          <CurrencySelect value={currency} onChange={setCurrency} />
+        </div>
+      </div>
 
-      {showError ? (
+      {analyticsError ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load reconciliation history</AlertTitle>
+          <AlertTitle>Could not load analytics</AlertTitle>
           <AlertDescription>
-            <p>{error}</p>
+            <p>{analyticsError}</p>
             <Button
               variant="outline"
               size="sm"
@@ -193,170 +426,58 @@ export function DashboardPage() {
         </Alert>
       ) : null}
 
-      {!showInitialLoading && !showError && items ? (
-        items.length === 0 ? (
-          <>
-            <EmptyState
-              title="No reconciliations yet"
-              description="Upload a supplier invoice CSV and a payment CSV to run your first deterministic match. Every finding will carry its evidence."
-              action={
-                <Link to="/reconciliations/new" className={buttonVariants()}>
-                  Start a reconciliation
-                  <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-                </Link>
-              }
-            />
-            <div className="grid gap-5 border-t border-border pt-6 sm:grid-cols-3">
-              {[
-                ['01', 'Upload and map', 'Import invoice and payment CSVs, then confirm the column mapping.'],
-                ['02', 'Run the match', 'Set a date window and amount tolerance for deterministic matching.'],
-                ['03', 'Review and export', 'Inspect criteria evidence, resolve exceptions, and export the audit CSV.'],
-              ].map(([number, title, detail]) => (
-                <div key={number}>
-                  <p className="font-mono text-[11px] text-primary">{number}</p>
-                  <p className="mt-2 text-[13px] font-medium">{title}</p>
-                  <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{detail}</p>
-                </div>
-              ))}
+      {analyticsLoading && analytics === null ? <AnalyticsSkeleton /> : null}
+
+      {!analyticsLoading && analytics && analytics.totals.runs === 0 ? (
+        <EmptyState
+          title="No activity for this view"
+          description={`There are no ${currency} findings between ${from} and ${to}. Adjust the period or currency, or run a reconciliation to build history.`}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="outline" onClick={resetFilters}>
+                Reset filters
+              </Button>
+              <Link to="/reconciliations/new" className={buttonVariants()}>
+                New reconciliation
+              </Link>
             </div>
-          </>
-        ) : (
-          <>
-            <section
-              aria-label="Workspace totals"
-              className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border xl:grid-cols-4"
-            >
-              <Kpi
-                label="Runs"
-                value={String(stats.total)}
-                detail="Recorded reconciliations"
-              />
-              <Kpi
-                label="Matched"
-                value={String(stats.matched)}
-                detail="Invoices matched across all runs"
-              />
-              <Kpi
-                label="Needs review"
-                value={String(stats.reviewRequired)}
-                detail="Findings flagged for a human check"
-              />
-              <Kpi
-                label="Results"
-                value={String(stats.findings)}
-                detail="Matches, discrepancies and exceptions"
-              />
-            </section>
+          }
+        />
+      ) : null}
 
-            {error ? (
-              <Alert variant="warning">
-                <AlertDescription>{error} Showing the last loaded history.</AlertDescription>
-              </Alert>
-            ) : null}
+      {!analyticsLoading && bentoData && analytics && analytics.totals.runs > 0 ? (
+        <AnalyticsBento
+          currency={bentoData.currency}
+          matchedValue={bentoData.matchedValue}
+          activity={bentoData.activity}
+          exceptions={bentoData.exceptions}
+          monthly={bentoData.monthly}
+          onOpen={openFindings}
+        />
+      ) : null}
 
-            <Card>
-              <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-                <div>
-                  <h2 className="text-[15px] font-semibold tracking-tight">Recent runs</h2>
-                  <p className="mt-0.5 text-[12px] text-muted-foreground">
-                    Latest reconciliations in this workspace
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setRefreshKey((value) => value + 1)}
-                  disabled={loading}
-                >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={cn('h-3.5 w-3.5', loading && 'animate-spin')}
-                  />
-                  Refresh
-                </Button>
-              </div>
+      {listError ? (
+        <Alert variant="warning">
+          <AlertDescription>{listError} Showing the last loaded history.</AlertDescription>
+        </Alert>
+      ) : null}
 
-              {isCompact ? (
-                <div className="divide-y divide-border">
-                  {recent.map((item) => (
-                    <Link
-                      key={item.id}
-                      to={`/reconciliations/${item.id}`}
-                      className="block p-4 transition-colors hover:bg-secondary/40"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-medium">{formatDateTime(item.created_at)}</p>
-                          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                            {item.id.slice(0, 8)}
-                          </p>
-                        </div>
-                        <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-                      </div>
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <RunOutcome item={item} />
-                        <CurrencyTotals totals={item.summary.matched_by_currency} limit={2} />
-                      </div>
-                      <p className="mt-3 text-[11px] text-muted-foreground">
-                        Window ±{item.config.date_window_days} days · Tolerance{' '}
-                        {item.config.amount_tolerance}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <Table className="min-w-[820px]">
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5">Run</TableHead>
-                      <TableHead>Settings</TableHead>
-                      <TableHead>Outcome</TableHead>
-                      <TableHead>Matched value</TableHead>
-                      <TableHead className="w-12 pr-5">
-                        <span className="sr-only">Open</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recent.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell className="pl-5">
-                          <p className="text-[13px] font-medium">{formatDateTime(item.created_at)}</p>
-                          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                            {item.id.slice(0, 8)}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="text-[12px] text-foreground">
-                            Window ±{item.config.date_window_days} days
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            Tolerance {item.config.amount_tolerance}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <RunOutcome item={item} />
-                        </TableCell>
-                        <TableCell>
-                          <CurrencyTotals totals={item.summary.matched_by_currency} limit={2} />
-                        </TableCell>
-                        <TableCell className="pr-5 text-right">
-                          <Link
-                            to={`/reconciliations/${item.id}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                            aria-label={`Open reconciliation ${item.id.slice(0, 8)}`}
-                          >
-                            <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-                          </Link>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
-          </>
-        )
+      {items && items.length === 0 ? (
+        <EmptyState
+          title="No reconciliations yet"
+          description="Upload a supplier invoice CSV and a payment CSV to run your first deterministic match."
+          action={
+            <Link to="/reconciliations/new" className={buttonVariants()}>
+              Start a reconciliation
+            </Link>
+          }
+        />
+      ) : items ? (
+        <RecentRuns
+          items={items}
+          loading={listLoading}
+          onRefresh={() => setRefreshKey((value) => value + 1)}
+        />
       ) : null}
     </div>
   );

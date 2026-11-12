@@ -1,11 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#047857" />
-  <path
-    d="M16 7 8 11v5c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9v-5l-8-4Z"
-    fill="none"
-    stroke="#ffffff"
-    stroke-width="2"
-    stroke-linejoin="round"
-  />
-  <path d="M12 16.5 15 19.5 21 13" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 27.5.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	 viewBox="2649.131 -1808.397 4554.651 3588.58" style="enable-background:new 2649.131 -1808.397 4554.651 3588.58;"
+	 xml:space="preserve">
+<g id="Layer_1">
+</g>
+<g id="Layer_2">
+</g>
+<g id="Dimensions">
+	<rect x="2649.131" y="-1808.397" width="4554.651" height="3588.58"/>
+	<g id="Layer_x5F_1">
+
+			<radialGradient id="SVGID_1_" cx="5147.46" cy="6265.5767" r="766.309" fx="4932.1245" fy="6259.3228" gradientTransform="matrix(1 0 0 0.5602 0 -3608.8896)" gradientUnits="userSpaceOnUse">
+			<stop  offset="0.3263" style="stop-color:#000000"/>
+			<stop  offset="0.5051" style="stop-color:#404040"/>
+			<stop  offset="0.9173" style="stop-color:#DEDEDE"/>
+			<stop  offset="1" style="stop-color:#FFFFFF"/>
+		</radialGradient>
+		<path style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#SVGID_1_);" d="M5805.888,191.822
+			c14.747,17.535,167.41,187.125,86.801,201.123c-156.72,27.22-658.104-266.073-791.623-353.906
+			c-104.391-68.672-201.958-145.032-296.797-225.644c-18.449-15.674-41.41-36.276-59.354-57.742
+			c50.066-17.226,128.3-39.825,160.46-51.125c110.444-38.79,353.384-114.978,293.701-269.388
+			c-106.287-274.982-568.207-165.77-774.172,130.098C4233.56-159.89,4355.58,303.954,4658.366,425.29
+			c-112.226-101.547-128.11-298.862-52.644-470.572c104.568,98.035,253.163,174.679,361.383,225.619
+			c168.131,79.145,760.954,318.319,938.145,255.39c134.707-47.835-55.5-205.928-99.35-243.906L5805.888,191.822z"/>
+
+			<linearGradient id="SVGID_00000134215420963658819890000005855938867802587529_" gradientUnits="userSpaceOnUse" x1="5267.0542" y1="-398.6376" x2="4284.9824" y2="-131.903">
+			<stop  offset="0.2723" style="stop-color:#FFFFFF"/>
+			<stop  offset="0.3035" style="stop-color:#EBEBEB"/>
+			<stop  offset="0.44" style="stop-color:#999999"/>
+			<stop  offset="0.5608" style="stop-color:#575757"/>
+			<stop  offset="0.6617" style="stop-color:#282828"/>
+			<stop  offset="0.7386" style="stop-color:#0B0B0B"/>
+			<stop  offset="0.7825" style="stop-color:#000000"/>
+		</linearGradient>
+		<path style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#SVGID_00000134215420963658819890000005855938867802587529_);" d="
+			M4905.362-295.471c110.444-38.79,353.384-114.978,293.701-269.388c-13.408-34.675-32.451-63.237-55.942-86.083
+			c7.43,17.658-1.327,40.786-32.438,68.043c-48.386,42.376-150.818,94.708-330.486,151.933
+			c-190.396,60.625-41.992,226.58,210.88,393.25c-64.105-47.268-126.025-97.197-186.82-148.864
+			c-18.449-15.674-41.41-36.277-59.354-57.742c50.066-17.226,128.3-39.825,160.46-51.125V-295.471z"/>
+
+			<linearGradient id="SVGID_00000156575824429256409810000010470205905565242547_" gradientUnits="userSpaceOnUse" x1="4527.6416" y1="-721.9142" x2="5249.041" y2="-115.6975">
+			<stop  offset="0.2723" style="stop-color:#FFFFFF"/>
+			<stop  offset="0.3035" style="stop-color:#EBEBEB"/>
+			<stop  offset="0.44" style="stop-color:#999999"/>
+			<stop  offset="0.5608" style="stop-color:#575757"/>
+			<stop  offset="0.6617" style="stop-color:#282828"/>
+			<stop  offset="0.7386" style="stop-color:#0B0B0B"/>
+			<stop  offset="0.7825" style="stop-color:#000000"/>
+		</linearGradient>
+		<path style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#SVGID_00000156575824429256409810000010470205905565242547_);" d="
+			M4781.422-431.373c178.91-57.064,281.001-109.261,329.261-151.538c31.111-27.257,39.869-50.385,32.438-68.043
+			c-162.76-158.389-538.246-42.376-718.242,216.181c-11.07,15.908-21.167,31.939-30.303,48.069
+			c220.358-346.82,870.425-253.196,378.834-42.031c2.211-0.764,4.46-1.516,6.773-2.255c0.404-0.135,0.821-0.259,1.226-0.394
+			L4781.422-431.373z"/>
+
+			<linearGradient id="SVGID_00000062886757909702616080000012293406448488799664_" gradientUnits="userSpaceOnUse" x1="4915.21" y1="133.9467" x2="4296.8682" y2="321.8745">
+			<stop  offset="0" style="stop-color:#FFFFFF"/>
+			<stop  offset="0.0961" style="stop-color:#DEDEDE"/>
+			<stop  offset="0.5748" style="stop-color:#404040"/>
+			<stop  offset="0.7825" style="stop-color:#000000"/>
+		</linearGradient>
+		<path style="fill-rule:evenodd;clip-rule:evenodd;fill:url(#SVGID_00000062886757909702616080000012293406448488799664_);" d="
+			M4991.077-37.741c-236.356-155.777-381.45-310.938-243.925-380.041c-41.726,16.894-90.655,34.49-147.571,52.603
+			c-170.519,54.304-120.174,199.595,38.024,350.825c101.384,84.087,231.958,148.766,329.488,194.678
+			c168.131,79.145,760.954,318.319,938.145,255.39c134.707-47.835-55.5-205.928-99.349-243.905
+			c14.747,17.534,167.41,187.125,86.801,201.123c-156.72,27.22-658.104-266.073-791.623-353.906
+			C5063.586,14.37,5026.99-11.273,4991.077-37.741z"/>
+	</g>
+</g>
+<g id="Layer_4">
+</g>
 </svg>

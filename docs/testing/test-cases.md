@@ -152,6 +152,13 @@ C7 is used". Expected statuses are the exact API strings.
 | TC-088a | UI | FR-018, FR-030 | Report with MYR and USD matched values | Open the Matched value currency selector and choose USD | Selector shows the US flag and USD; only the USD value remains visible; MYR disappears; no conversion occurs |
 | TC-088b | UI | FR-018 | Report without a EUR matched value | Select EUR in the Matched value currency selector | Value shows an em dash; text says `No matched value in EUR` |
 | TC-089 | E2E | All Must flows | Stack running with sample data | Upload invoices, upload payments, reconcile, open first review item, export, open history | Report completes; review item shows explanation; export downloads; history reopens the same run |
+| TC-089a | E2E | FR-034–FR-038 | Stack running with sample data | Complete reconciliation, switch Matched value currency, open Home, click exception treemap | Currency value changes without cross-currency mixing; Home renders real analytics; findings URL is filtered and opens the run |
+| TC-097 | API | FR-034, FR-035 | MYR and USD reconciliations | GET `/analytics` for MYR, then USD | Counts and matched value are isolated per currency; no cross-currency total |
+| TC-098 | API | FR-034 | Empty database | GET `/analytics` for one day | Zero totals, empty sparse series, `sufficient_history = false` |
+| TC-099 | API | FR-034, FR-037 | Runs in January and February | GET `/analytics` for the range | Monthly buckets contain the correct matched/exception counts; activity is sparse; sufficient history is true |
+| TC-100 | API | FR-038 | Findings in two currencies and statuses | GET `/findings` with status/group/currency filters | Only matching currency/status rows; bounded total/limit/offset |
+| TC-101 | API | FR-035 | Currency `ABC` or inverted date range | GET `/analytics` | 400 `invalid_request` |
+| TC-102 | UI | FR-037 | Empty analytics response | Render Home | Empty/limited-history messages; no fabricated percentage or cross-currency total |
 
 ## I. Security and operations
 

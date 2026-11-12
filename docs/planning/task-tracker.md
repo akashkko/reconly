@@ -47,8 +47,12 @@
 - [x] MYR-first multi-currency display with exact decimal string formatting.
 - [x] Loading, empty, error and success states.
 - [x] Responsive desktop/tablet/mobile layouts.
-- [x] Strict typecheck, 46 frontend tests and production build.
-- [x] Manual browser walkthrough of the critical workflow.
+- [x] Strict typecheck, 53 frontend tests and production build.
+- [x] Manual and automated browser walkthrough of the critical workflow.
+- [x] Home analytics with real backend aggregates, date/currency filters,
+      currency-isolated charts and findings drill-down.
+- [x] Official Reconly logo in the sidebar, mobile header and favicon; Overview
+      tab renamed Home.
 
 ### Documentation and release engineering
 
@@ -59,15 +63,20 @@
 - [x] README with architecture, quick start, configuration and limitations.
 - [x] Sample data with expected findings and per-currency totals.
 - [x] Docker images and Compose stack built and smoke-tested locally.
+- [x] Multi-origin CORS contract, `/ready`, graceful shutdown and container
+      healthchecks.
+- [x] Playwright E2E for upload → mapping → reconcile → review → currency
+      filter → findings drill-down → export, wired into CI.
+- [x] PostgreSQL backup/restore scripts and a row-count-verified local restore
+      drill.
 
 ## Outstanding
 
-- [ ] Add Playwright E2E spec for upload → map → reconcile → review → export.
-- [ ] Run E2E in CI against the Compose stack.
-- [ ] Deploy API/database to Railway and frontend to Vercel.
-- [ ] Verify deployed CORS, `/health`, migrations and sample-data walkthrough.
+- [ ] Deploy API/database to Railway and frontend to Vercel behind an
+      authenticating edge layer.
+- [ ] Verify deployed CORS, `/ready`, analytics, migrations and sample walkthrough.
 - [ ] Create and restore a database backup in the hosting environment.
-- [ ] Tag and publish `v0.1.0` after the deployment and E2E gates pass.
+- [ ] Tag and publish `v0.1.0` after the deployment and hosted-backup gates pass.
 
 ## Known issues / limitations
 
@@ -77,12 +86,14 @@
   intentional financial correctness.
 - Two decimal places are assumed for every currency; zero/three-decimal
   currencies need a future ADR.
-- Automated browser E2E is not committed yet. The critical path was executed
-  manually through the real API and recorded in the progress log.
-- Railway/Vercel deployment is documented but not executed because it needs
-  account credentials and project creation outside the repository.
+- Browser E2E is committed and green locally; the hosted deployment has not
+  been executed because it needs account credentials and project creation
+  outside the repository.
+- Railway/Vercel deployment is documented but not executed.
 - The API has no human-review persistence endpoint; review flags are read-only
   in the MVP.
+- The reconciliation handler runs CPU work on a blocking task, but there is no
+  per-client rate limiting; public exposure still requires an edge access layer.
 
 ## Risks
 
@@ -96,7 +107,8 @@
 
 ## Next session
 
-1. Add Playwright E2E and wire it into CI with Docker Compose.
-2. Deploy to Railway and Vercel using the deployment guide.
-3. Run the deployed smoke test with sample data.
+1. Deploy to Railway and Vercel using the deployment guide, behind an
+   authenticating edge proxy.
+2. Run the deployed E2E/smoke test with synthetic data.
+3. Run the hosted PostgreSQL restore drill.
 4. Tag `v0.1.0`.

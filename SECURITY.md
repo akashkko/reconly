@@ -32,13 +32,16 @@ service.
 - CSV rows are validated before persistence; imports with errors persist
   nothing.
 - All database access uses parameterised SQLx queries.
-- CORS is restricted to the configured frontend origin.
+- CORS is restricted to a validated comma-separated origin allow-list; wildcard
+  origins are rejected at startup.
 - Financial values, supplier names, invoice references and file contents are
   not written to application logs.
 - CSV exports prefix spreadsheet formula triggers (`=`, `+`, `-`, `@`, tab,
   carriage return) with an apostrophe unless the cell is numeric.
 - Secrets are read from environment variables; `.env` files are ignored.
-- Docker runtime runs as a non-root user.
+- Docker runtimes are non-root: API UID 10001 and nginx UID 101.
+- `/health` is liveness; `/ready` verifies the database. The API drains on
+  SIGTERM and Compose healthchecks gate the web service on API readiness.
 - The frontend sets `X-Content-Type-Options`, `X-Frame-Options` and
   `Referrer-Policy` headers through nginx.
 
@@ -61,3 +64,5 @@ Address these gaps before handling real financial data in a public deployment.
 - The MVP has no deletion/retention UI; operators should define a retention
   policy and delete old import batches directly if required.
 - Backups must be encrypted and access-controlled by the hosting provider.
+- Backup/restore scripts and a local row-count-verified restore drill are
+  committed. A hosted restore drill remains outstanding.

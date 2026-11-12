@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { CurrencyFlag } from '@/components/CurrencyFlag';
 import { CurrencySelect } from '@/components/CurrencySelect';
-import { currencyEntries, formatAmount } from '@/lib/format';
+import { formatAmount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Summary } from '@/types';
 
@@ -46,14 +46,9 @@ export function SummaryCards({ summary }: { summary: Summary }) {
     summary.supplier_mismatches +
     summary.currency_mismatches;
   const duplicates = summary.duplicate_payments + summary.duplicate_invoices;
-  const availableCurrencies = currencyEntries(summary.matched_by_currency).map(
-    (entry) => entry.currency,
-  );
-  const defaultCurrency = availableCurrencies.includes('MYR')
-    ? 'MYR'
-    : (availableCurrencies[0] ?? 'MYR');
-  const [selectedCurrency, setSelectedCurrency] = useState(defaultCurrency);
+  const [selectedCurrency, setSelectedCurrency] = useState('MYR');
   const selectedAmount = summary.matched_by_currency[selectedCurrency];
+  const selectedVariance = summary.variance_by_currency[selectedCurrency];
 
   return (
     <section
@@ -81,6 +76,11 @@ export function SummaryCards({ summary }: { summary: Summary }) {
             {selectedAmount ? formatAmount(selectedAmount) : '—'}
           </span>
         </div>
+        {selectedVariance ? (
+          <p className="mt-1 text-[10px] text-warning">
+            Variance {formatAmount(selectedVariance)} {selectedCurrency}
+          </p>
+        ) : null}
       </Metric>
       <Metric
         label="Matched"

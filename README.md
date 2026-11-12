@@ -21,13 +21,24 @@ ambiguous matches. Every finding carries its matching evidence.
    tolerance.
 4. Review matches, discrepancies, duplicates, missing/unmatched records and
    ambiguous candidates.
-5. Export an audit-ready CSV with criteria evidence.
+5. Use the Home analytics view to track matched value, activity, exceptions and
+   monthly performance by currency.
+6. Export an audit-ready CSV with criteria evidence.
 
 Money is handled with `rust_decimal` end to end. The default display currency is
 MYR; USD, EUR, INR and GBP are accepted and reconciled independently. In the
 report, use the flag-based selector in the **Matched value** card to switch
 between currencies; only the selected currency's matched total is shown.
 Reconly does **not** convert currencies or sum values across them.
+
+### Home analytics
+
+The Home dashboard uses only persisted backend data. It supports date-range and
+currency filters, matched-value and activity trends, an exception treemap,
+monthly performance, and click-through to filtered findings. Charts are sparse
+and explicitly label limited history; they never invent percentages or
+cross-currency totals. The official Reconly logo is used in the sidebar,
+mobile header and favicon.
 
 ### Review with evidence
 
@@ -64,9 +75,10 @@ docker compose up --build
 ```
 
 - Dashboard: <http://localhost:3000>
-- API health: <http://localhost:8080/health>
+- API liveness: <http://localhost:8080/health>
+- API readiness: <http://localhost:8080/ready>
 - Swagger UI: <http://localhost:8080/docs>
-- PostgreSQL: `localhost:5433` (user/password/database: `reconly`)
+- PostgreSQL: `localhost:5433` (bound to loopback in Compose; user/password/database: `reconly`)
 
 Migrations run automatically when the API starts. Upload
 [`sample-data/invoices.csv`](sample-data/invoices.csv) and
@@ -112,7 +124,7 @@ Copy [`.env.example`](.env.example) to `.env`. Do not commit `.env`.
 | ------------------ | ---------------- | ------------------------------------------ |
 | `DATABASE_URL`     | required         | PostgreSQL connection string                |
 | `PORT`             | `8080`           | API listen port                            |
-| `CORS_ORIGIN`      | `http://localhost:5173` | Allowed browser origin              |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact browser origins |
 | `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Maximum upload size                     |
 | `MAX_CSV_ROWS`     | `10000`          | Maximum data rows per import               |
 | `RUST_LOG`         | `reconly_api=info` | Tracing filter                          |
@@ -128,11 +140,15 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test --w
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test:run
 npm --prefix apps/web run build
+npm --prefix apps/web run test:e2e
+bash scripts/restore-drill.sh
 ```
 
 Test coverage includes unit and property tests for matching/decimal invariants,
-CSV validation, PostgreSQL-backed API integration tests, and frontend
-component/unit tests. CI runs the same gates and builds both Docker images.
+CSV validation, PostgreSQL-backed API integration tests, analytics aggregation
+and currency-isolation tests, frontend component/unit tests, and a Playwright
+critical-path test. CI runs the same gates, starts the Compose stack, runs the
+browser test, and builds both Docker images.
 
 See [docs/testing/testing-strategy.md](docs/testing/testing-strategy.md) and
 [docs/testing/test-cases.md](docs/testing/test-cases.md).
@@ -172,12 +188,15 @@ Read [SECURITY.md](SECURITY.md) before deploying publicly.
 ## Known limitations
 
 - No authentication, user accounts or audit log of human decisions yet.
-- No FX conversion; each currency is reconciled independently.
+- No FX conversion; each currency is reconciled independently and Home
+  analytics only shows the selected currency.
 - No bank/ERP integrations, OCR, payment execution or LLM features in the MVP.
-- Automated browser E2E is not yet committed; the critical upload → reconcile →
-  review → export flow is covered by API integration tests and was manually
-  verified in a browser.
+- Railway/Vercel deployment and hosted backup restore have not been executed
+  from this environment; the local Compose stack, browser E2E and restore drill
+  have been verified.
 - `NUMERIC(18,2)` and the parser assume two decimal places per currency.
+- The MVP is single-instance; there is no rate limiting beyond the bounded
+  upload/reconciliation work.
 
 ## License
 

@@ -32,11 +32,13 @@ export function useCsvImport(kind: ImportKind) {
   const [reading, setReading] = useState(false);
   const [upload, setUpload] = useState<UploadState>(initialUploadState);
   const readToken = useRef(0);
+  const uploadToken = useRef(0);
 
   const selectFile = useCallback(
     async (nextFile: File | null) => {
       const token = readToken.current + 1;
       readToken.current = token;
+      uploadToken.current += 1;
 
       setFile(nextFile);
       setHeaders([]);
@@ -76,6 +78,7 @@ export function useCsvImport(kind: ImportKind) {
   );
 
   const changeMapping = useCallback((field: ColumnField, value: string) => {
+    uploadToken.current += 1;
     setMapping((previous) => {
       const next = { ...previous };
       if (value) {
@@ -89,6 +92,7 @@ export function useCsvImport(kind: ImportKind) {
   }, []);
 
   const setDateFormat = useCallback((value: string) => {
+    uploadToken.current += 1;
     setDateFormatState(value);
     setUpload((previous) => (previous.status === 'idle' ? previous : initialUploadState()));
   }, []);
@@ -116,11 +120,18 @@ export function useCsvImport(kind: ImportKind) {
     }
 
     setUpload({ status: 'uploading', batch: null, error: '', errors: [] });
+    const token = uploadToken.current;
 
     try {
       const batch = await createImport(kind, file, buildColumnMapping(mapping), dateFormat);
+      if (uploadToken.current !== token) {
+        return;
+      }
       setUpload({ status: 'uploaded', batch, error: '', errors: [] });
     } catch (error) {
+      if (uploadToken.current !== token) {
+        return;
+      }
       setUpload({
         status: 'error',
         batch: null,

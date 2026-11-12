@@ -54,14 +54,18 @@ pub fn normalize_supplier(value: &str) -> String {
     }
 }
 
-/// Validates and normalises an ISO 4217-style currency code.
+/// Validates and normalises a supported ISO 4217-style currency code.
 pub fn normalize_currency(value: &str) -> Result<String, String> {
     let normalized = value.trim().to_uppercase();
-    if normalized.len() == 3 && normalized.chars().all(|c| c.is_ascii_alphabetic()) {
+    if normalized.len() == 3
+        && normalized.chars().all(|c| c.is_ascii_alphabetic())
+        && crate::model::is_supported_currency(&normalized)
+    {
         Ok(normalized)
     } else {
         Err(format!(
-            "currency '{value}' must be a three-letter code such as GBP"
+            "currency '{value}' must be one of {}",
+            crate::model::SUPPORTED_CURRENCIES.join(", ")
         ))
     }
 }
@@ -90,9 +94,10 @@ mod tests {
     }
 
     #[test]
-    fn currency_validation_rejects_non_codes() {
+    fn currency_validation_rejects_non_codes_and_unsupported_codes() {
         assert_eq!(normalize_currency("gbp").unwrap(), "GBP");
         assert!(normalize_currency("POUNDS").is_err());
         assert!(normalize_currency("12").is_err());
+        assert!(normalize_currency("ABC").is_err());
     }
 }

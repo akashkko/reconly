@@ -83,6 +83,7 @@ pub struct ReconciliationRow {
 pub struct ResultRow {
     pub result_order: i32,
     pub status: String,
+    pub currency: String,
     pub criteria: Json<MatchCriteria>,
     pub explanation: String,
     pub review_required: bool,
@@ -161,7 +162,7 @@ pub async fn load_reconciliation(
     };
 
     let results = sqlx::query_as::<_, ResultRow>(
-        "SELECT result_order, status, criteria, explanation, review_required, invoice, payment
+        "SELECT result_order, status, currency, criteria, explanation, review_required, invoice, payment
          FROM reconciliation_results
          WHERE reconciliation_id = $1
          ORDER BY result_order",

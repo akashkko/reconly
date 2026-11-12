@@ -170,6 +170,7 @@ One row per finding, preserving the evidence shown in the UI.
 | `reconciliation_id` | `UUID` | no | FK → `reconciliations(id)` `ON DELETE CASCADE` |
 | `result_order` | `INTEGER` | no | Stable deterministic order |
 | `status` | `TEXT` | no | One of the ten API status strings |
+| `currency` | `TEXT` | no | ISO currency of the finding; used for analytics isolation |
 | `invoice_number` | `TEXT` | yes | Denormalised for filtering/listing |
 | `payment_reference` | `TEXT` | yes | Payment or invoice reference, for filtering |
 | `supplier_name` | `TEXT` | yes | Invoice supplier first, else payment supplier |
@@ -193,6 +194,8 @@ Constraints: `UNIQUE (reconciliation_id, result_order)`.
 | `payments_import_id_idx` | Load an import's payments in source order |
 | `reconciliations_created_at_idx` | Newest-first history listing |
 | `reconciliation_results_reconciliation_id_idx` | Load a run's findings in order |
+| `reconciliation_results_currency_status_idx` | Currency-isolated analytics grouped by status |
+| `reconciliation_results_status_idx` | Status-filtered findings/analytics |
 
 ## 5. Relationships and referential actions
 
@@ -240,6 +243,23 @@ what the review UI displays.
 The reconciliation is a point-in-time report. Snapshotting the full record keeps
 the report stable even if an import is later superseded, and avoids duplicating
 dozens of nullable columns in the result table.
+
+## 6a. Analytics support and integrity migration (`0002`)
+
+Migration `0002_analytics_and_integrity.sql` adds:
+
+- `reconciliation_results.currency`, backfilled from the stored invoice or
+  payment snapshot. This makes analytics grouping currency-safe without parsing
+  JSONB at query time.
+- Currency allow-list checks on invoices, payments and results.
+- Status allow-list and non-negative result-order checks on results.
+- Positive `source_row` checks and a distinct-import check on reconciliations.
+- `(currency, status)` and `status` indexes for the aggregation endpoints.
+
+The API writes `currency` in the same transaction as each result snapshot. The
+analytics endpoints filter every status, count and exposure query by the
+selected currency; matched value is read from the run summary's
+`matched_by_currency` map. Currencies are never combined.
 
 ## 7. Retention and deletion
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  currencyEntries,
   formatDate,
   formatDateTime,
   formatMoney,
+  isZeroDecimal,
   statusLabel,
   statusTone,
   sumDecimalStrings,
@@ -71,6 +73,23 @@ describe('status metadata', () => {
     expect(statusTone('matched')).toBe('success');
     expect(statusTone('date_discrepancy')).toBe('warning');
     expect(statusTone('missing_payment')).toBe('danger');
+  });
+});
+
+describe('currency ordering and zero checks', () => {
+  it('sorts large decimal strings exactly', () => {
+    const entries = currencyEntries({
+      USD: '9007199254740993.00',
+      EUR: '9007199254740992.00',
+    });
+    expect(entries.map((entry) => entry.currency)).toEqual(['USD', 'EUR']);
+  });
+
+  it('puts MYR first and detects zero without floating point', () => {
+    const entries = currencyEntries({ USD: '99.00', MYR: '1.00' });
+    expect(entries.map((entry) => entry.currency)).toEqual(['MYR', 'USD']);
+    expect(isZeroDecimal('0.00')).toBe(true);
+    expect(isZeroDecimal('0.01')).toBe(false);
   });
 });
 

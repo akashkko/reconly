@@ -119,12 +119,17 @@ impl From<sqlx::Error> for AppError {
 impl From<CoreError> for AppError {
     fn from(error: CoreError) -> Self {
         match error {
-            CoreError::InvalidConfig(message) | CoreError::InvalidMapping(message) => {
+            CoreError::InvalidConfig(message) | CoreError::InvalidInput(message) => {
                 Self::InvalidRequest(message)
             }
-            CoreError::Csv(error) => {
-                Self::InvalidRequest(format!("The CSV file could not be read: {error}"))
-            }
+            CoreError::InvalidMapping(message) => Self::validation(message, Vec::new()),
+            CoreError::NumericOverflow => Self::Internal(
+                "The reconciliation totals exceeded the supported range.".to_string(),
+            ),
+            CoreError::Csv(error) => Self::validation(
+                format!("The CSV file could not be read: {error}"),
+                Vec::new(),
+            ),
             CoreError::Io(error) => {
                 Self::InvalidRequest(format!("The uploaded file could not be read: {error}"))
             }

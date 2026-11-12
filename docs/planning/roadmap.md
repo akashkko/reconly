@@ -11,26 +11,26 @@
 
 Phases 0–3 are complete and Phase 4 is in progress. The repository contains:
 
-- A tested, pure Rust reconciliation engine (33 tests including property tests).
-- An Axum/PostgreSQL API with 9 integration tests, OpenAPI and CSV export.
-- A responsive React dashboard with 46 tests, a full design-system pass and
-  manual browser verification of the critical workflow.
+- A tested, pure Rust reconciliation engine (49 tests including property tests).
+- An Axum/PostgreSQL API with 16 integration tests, OpenAPI, analytics and CSV export.
+- A responsive React dashboard with 53 tests, a full design-system pass and a
+  committed Playwright critical-path suite.
 - MYR-first multi-currency handling for MYR, USD, EUR, INR and GBP, with no FX
   conversion and per-currency totals.
 - Docker, Compose, CI, sample data and complete project documentation.
 
-Remaining release work is deployment, automated browser E2E, backup restore and
-tagging.
+Remaining release work is hosted deployment, a hosted backup restore and
+tagging. Browser E2E and the local PostgreSQL restore drill are complete.
 
 ## 2. Phase status
 
 | Phase | Name | Status | Exit evidence |
 | --- | --- | --- | --- |
 | 0 | Repository and foundations | Complete | Private personal repo verified; workspace, docs, CI and tooling present |
-| 1 | Rust reconciliation engine | Complete | 33 tests; all statuses, decimal invariants and safety rules covered |
-| 2 | API and database | Complete | 9 PostgreSQL integration tests; all contracted endpoints |
-| 3 | Frontend | Complete | 46 tests; typecheck/build; real-stack browser walkthrough |
-| 4 | Hardening and release | In progress | Docker/CI/docs complete; E2E, deployment, backup and tag remain |
+| 1 | Rust reconciliation engine | Complete | 49 tests; all statuses, decimal invariants and safety rules covered |
+| 2 | API and database | Complete | 16 PostgreSQL integration tests; all contracted endpoints including analytics/findings |
+| 3 | Frontend | Complete | 53 tests; typecheck/build; Home analytics; browser E2E |
+| 4 | Hardening and release | In progress | Docker/CI/E2E/restore drill/docs complete; hosted deployment and tag remain |
 
 ## 3. Phase 0 — Repository and foundations
 
@@ -81,10 +81,11 @@ documentation and changelog.
 
 | Deliverable | Status | Next action |
 | --- | --- | --- |
-| Automated Playwright E2E | Outstanding | Add spec and run in CI with Compose |
+| Automated Playwright E2E | Complete | Committed and green against the Compose stack |
 | Railway API/database deployment | Outstanding | Create services using the deployment guide |
 | Vercel frontend deployment | Outstanding | Set `VITE_API_URL` and deploy `apps/web` |
-| Backup + restore rehearsal | Outstanding | Run against the hosting database |
+| Local PostgreSQL restore drill | Complete | Row-count verified against an isolated database |
+| Hosted backup restore | Outstanding | Run against the hosting database |
 | `v0.1.0` release tag | Outstanding | After the gates above |
 
 ## 8. Release criteria (v0.1.0)
@@ -96,7 +97,7 @@ documentation and changelog.
 - [x] Sample-data walkthrough completes in under 10 minutes.
 - [x] Export opens safely in a spreadsheet (formula escaping tested).
 - [ ] Railway and Vercel deployment verified; `/health` monitored.
-- [ ] Backup created and restore tested.
+- [x] Local backup created and restore tested; hosted restore remains.
 - [x] Security checklist complete, including the no-auth limitation.
 - [x] Docs, changelog and progress log updated.
 - [ ] Tagged release published.
@@ -126,8 +127,8 @@ Until v0.1.0 ships:
 
 ## 11. Next steps
 
-1. Add Playwright E2E and run it in CI against Compose.
-2. Deploy the API/database to Railway and the dashboard to Vercel.
-3. Execute the deployed smoke test with sample data.
-4. Create and restore a backup; rehearse rollback.
-5. Tag and publish `v0.1.0`.
+1. Deploy the API/database to Railway and the dashboard to Vercel behind an
+   authenticating edge layer.
+2. Execute the deployed E2E/smoke test with synthetic data.
+3. Create and restore a hosted backup; rehearse rollback.
+4. Tag and publish `v0.1.0`.

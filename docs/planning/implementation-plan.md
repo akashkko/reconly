@@ -28,6 +28,9 @@ an audit CSV, backed by PostgreSQL and deployable with Docker.
 - Currencies are exact ISO codes. MYR is the default display currency; USD,
   EUR, INR and GBP are supported. Amounts are grouped per currency and never
   converted or summed across currencies.
+- Home analytics are read-only aggregates over persisted results. A
+  result-level currency column keeps status/activity/exposure counts isolated;
+  the charts use sparse buckets and no fabricated percentages.
 - No LLM in the MVP (ADR-0004).
 
 ## 3. Phase 0 — Repository and engineering foundations
@@ -103,13 +106,14 @@ against the real API, with readable explanations and responsive layouts. Met.
 | Financial correctness review | Complete | Decimal arithmetic; per-currency totals; exact display formatting |
 | Malformed CSV and edge-case tests | Complete | Row-level errors, limits, duplicates, ambiguity |
 | Accessibility and interaction states | Complete | Labels, focus rings, live status text, skeletons |
-| Docker image and Compose stack | Complete | Build and stack verified locally |
-| CI gates | Complete | fmt, Clippy, Rust/API tests, frontend tests/build, Docker builds |
+| Docker image and Compose stack | Complete | API/web healthy, both non-root, healthchecks |
+| CI gates | Complete | fmt, Clippy, Rust/API tests, frontend tests/build, Docker builds, E2E |
 | Documentation and changelog | Complete | README, docs, changelog updated |
-| Browser E2E automation | Outstanding | Critical flow manually verified; Playwright suite next |
+| Browser E2E automation | Complete | Playwright critical path green against Compose |
+| Local backup/restore drill | Complete | Row counts verified in an isolated database |
 | Railway/Vercel deployment | Outstanding | Guide complete; requires account credentials/CLI |
-| Backup restore rehearsal | Outstanding | Requires hosting environment |
-| Tagged v0.1.0 release | Outstanding | After deployment and E2E gate |
+| Hosted backup restore | Outstanding | Requires hosting environment |
+| Tagged v0.1.0 release | Outstanding | After deployment and hosted-backup gate |
 
 **Exit criteria:** all Must requirements met, critical E2E green, no secrets or
 generated artefacts committed, deployment reproducible, release tagged.
@@ -122,8 +126,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test --workspace
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test:run
+npm --prefix apps/web run test:e2e
 npm --prefix apps/web run build
 docker compose config
+bash scripts/restore-drill.sh
 ```
 
 ## 9. Scope guardrails
