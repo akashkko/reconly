@@ -11,7 +11,9 @@ ambiguous matches. Every finding carries its matching evidence.
 [![React](https://img.shields.io/badge/React-18-149eca?logo=react)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?logo=postgresql)](https://www.postgresql.org/)
 
-![Reconly reconciliation dashboard](docs/assets/dashboard.png)
+![Reconly reconciliation dashboard]
+<img width="1901" height="937" alt="image" src="https://github.com/user-attachments/assets/c5977044-065d-4cd5-91a5-d198492f5499" />
+
 
 ## What it does
 
