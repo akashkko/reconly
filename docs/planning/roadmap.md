@@ -1,0 +1,133 @@
+# Reconly — Roadmap
+
+| Field | Value |
+| --- | --- |
+| Status | Active — MVP v0.1.0 |
+| Last updated | 2026-11-12 |
+| Capacity | Solo developer, 5–10 hours per week |
+| Related | [PRD](../product/PRD.md) · [Requirements](../product/requirements.md) · [User stories](../product/user-stories.md) · [Deployment guide](../deployment/deployment-guide.md) · [Task tracker](task-tracker.md) |
+
+## 1. Current position
+
+Phases 0–3 are complete and Phase 4 is in progress. The repository contains:
+
+- A tested, pure Rust reconciliation engine (33 tests including property tests).
+- An Axum/PostgreSQL API with 9 integration tests, OpenAPI and CSV export.
+- A responsive React dashboard with 46 tests, a full design-system pass and
+  manual browser verification of the critical workflow.
+- MYR-first multi-currency handling for MYR, USD, EUR, INR and GBP, with no FX
+  conversion and per-currency totals.
+- Docker, Compose, CI, sample data and complete project documentation.
+
+Remaining release work is deployment, automated browser E2E, backup restore and
+tagging.
+
+## 2. Phase status
+
+| Phase | Name | Status | Exit evidence |
+| --- | --- | --- | --- |
+| 0 | Repository and foundations | Complete | Private personal repo verified; workspace, docs, CI and tooling present |
+| 1 | Rust reconciliation engine | Complete | 33 tests; all statuses, decimal invariants and safety rules covered |
+| 2 | API and database | Complete | 9 PostgreSQL integration tests; all contracted endpoints |
+| 3 | Frontend | Complete | 46 tests; typecheck/build; real-stack browser walkthrough |
+| 4 | Hardening and release | In progress | Docker/CI/docs complete; E2E, deployment, backup and tag remain |
+
+## 3. Phase 0 — Repository and foundations
+
+**Delivered:** private `akashkko/reconly` repository owned by a personal account,
+monorepo layout, Cargo workspace, migrations, sample data, AGENTS/CLAUDE
+governance, product/architecture/ADR/testing docs, Docker, Compose, CI and
+environment template.
+
+**Exit:** a contributor can start the stack and run the verification commands
+from the README. Met.
+
+## 4. Phase 1 — Rust reconciliation engine
+
+**Delivered:** financial models, normalisation, CSV import and mapping,
+duplicate detection, reference-first matching, supplier disambiguation,
+amount/date/currency/supplier discrepancies, reference-less safety, missing and
+unmatched reporting, per-currency summaries and explainable criteria.
+
+**Exit:** all statuses represented; amount-only matching impossible; property
+tests cover boundaries; Clippy and rustfmt clean. Met.
+
+## 5. Phase 2 — API and database
+
+**Delivered:** Axum service, config, error envelope, CORS, tracing, health,
+multipart imports with limits, atomic persistence, reconciliation creation,
+history/detail, CSV export with formula-injection escaping, OpenAPI/Swagger,
+SQLx migrations and PostgreSQL integration tests.
+
+**Exit:** every endpoint in the API contract is implemented and tested. Met.
+
+## 6. Phase 3 — Frontend
+
+**Delivered:** React/TypeScript/Vite/Tailwind dashboard with a restrained fintech
+design system; overview, upload/mapping, settings, results, detail, history and
+export; filters/search/review-only; expandable criteria evidence; loading,
+empty, error and success states; responsive layouts.
+
+**Exit:** critical workflow works against the real API; strict typecheck,
+component tests and production build pass. Met.
+
+## 7. Phase 4 — Hardening and release v0.1.0
+
+**Complete:** financial correctness review, malformed/edge-case coverage,
+accessibility and interaction states, Docker images, Compose stack, CI gates,
+documentation and changelog.
+
+**Outstanding:**
+
+| Deliverable | Status | Next action |
+| --- | --- | --- |
+| Automated Playwright E2E | Outstanding | Add spec and run in CI with Compose |
+| Railway API/database deployment | Outstanding | Create services using the deployment guide |
+| Vercel frontend deployment | Outstanding | Set `VITE_API_URL` and deploy `apps/web` |
+| Backup + restore rehearsal | Outstanding | Run against the hosting database |
+| `v0.1.0` release tag | Outstanding | After the gates above |
+
+## 8. Release criteria (v0.1.0)
+
+- [ ] All Must user stories implemented.
+- [ ] API contract implemented without deviation.
+- [x] Core, API and frontend suites green locally.
+- [x] `cargo fmt --check`, Clippy `-D warnings`, typecheck, tests and build pass.
+- [x] Sample-data walkthrough completes in under 10 minutes.
+- [x] Export opens safely in a spreadsheet (formula escaping tested).
+- [ ] Railway and Vercel deployment verified; `/health` monitored.
+- [ ] Backup created and restore tested.
+- [x] Security checklist complete, including the no-auth limitation.
+- [x] Docs, changelog and progress log updated.
+- [ ] Tagged release published.
+
+## 9. Risks and mitigations
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Solo bandwidth slips | Medium | Medium | Protect Must scope; defer E2E/deployment to next session |
+| Free-tier cold starts / limits | Medium | Low | Warm before demos; document upgrade path |
+| Users expect fuzzy or FX matching | Medium | Medium | Explicit deterministic copy; ADR-0002/ADR-0003 boundaries |
+| Large-file matching cost | Medium | Medium | 10,000-row cap; reference indexing; measure in hardening |
+| Deployment/CORS misconfiguration | Medium | Low | Exact origins; post-deploy smoke test |
+| Scope creep toward auth/ERP/AI | Medium | High | ADR required for any expansion |
+
+## 10. Scope guardrails
+
+Until v0.1.0 ships:
+
+- No authentication, roles or multi-tenancy.
+- No bank APIs, accounting/ERP integrations, OCR or payment execution.
+- No LLM/AI features; ADR-0004 is a future boundary only.
+- No microservices, Kubernetes, queues or distributed processing.
+- No FX conversion in the MVP.
+- No floating point for money.
+- No matching-rule change without tests and a documented decision.
+
+## 11. Next steps
+
+1. Add Playwright E2E and run it in CI against Compose.
+2. Deploy the API/database to Railway and the dashboard to Vercel.
+3. Execute the deployed smoke test with sample data.
+4. Create and restore a backup; rehearse rollback.
+5. Tag and publish `v0.1.0`.

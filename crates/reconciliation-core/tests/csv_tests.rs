@@ -1,0 +1,199 @@
+use std::io::Cursor;
+use std::str::FromStr;
+
+use reconciliation_core::csv_import::{
+    parse_invoices_csv, parse_payments_csv, ColumnMapping, CsvImportOptions,
+};
+use reconciliation_core::CoreError;
+use rust_decimal::Decimal;
+
+fn d(value: &str) -> Decimal {
+    Decimal::from_str(value).expect("valid decimal literal")
+}
+
+fn options() -> CsvImportOptions {
+    CsvImportOptions::default()
+}
+
+#[test]
+fn parses_canonical_invoice_csv_and_normalises_values() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,due_date,amount,currency,purchase_order\n",
+        "INV-001,  Acme   Ltd ,2026-01-01,2026-01-31,\"1,200.00\",gbp,PO-1\n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.errors.len(), 0);
+    assert_eq!(result.records.len(), 1);
+    let record = &result.records[0];
+    assert_eq!(record.invoice_number, "INV-001");
+    assert_eq!(record.supplier_name, "Acme Ltd");
+    assert_eq!(record.invoice_date.to_string(), "2026-01-01");
+    assert_eq!(
+        record.due_date.map(|d| d.to_string()),
+        Some("2026-01-31".into())
+    );
+    assert_eq!(record.amount, d("1200.00"));
+    assert_eq!(record.currency, "GBP");
+    assert_eq!(record.purchase_order.as_deref(), Some("PO-1"));
+    assert_eq!(record.source_row, 2);
+}
+
+#[test]
+fn supports_custom_column_mapping_and_day_first_dates() {
+    let csv = concat!(
+        "Vendor,Invoice No,Date,Total,CCY,PO\n",
+        "Acme Ltd,INV-009,03/01/2026,99.50,GBP,PO-9\n"
+    );
+    let mapping = ColumnMapping {
+        invoice_number: Some("Invoice No".into()),
+        supplier_name: Some("Vendor".into()),
+        invoice_date: Some("Date".into()),
+        amount: Some("Total".into()),
+        currency: Some("CCY".into()),
+        purchase_order: Some("PO".into()),
+        ..ColumnMapping::default()
+    };
+    let options = CsvImportOptions {
+        mapping,
+        ..CsvImportOptions::default()
+    };
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options).expect("csv parses");
+
+    assert_eq!(result.errors.len(), 0);
+    let record = &result.records[0];
+    assert_eq!(record.invoice_date.to_string(), "2026-01-03");
+    assert_eq!(record.amount, d("99.50"));
+}
+
+#[test]
+fn supports_explicit_date_format() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,01.02.2026,10.00,GBP\n"
+    );
+    let options = CsvImportOptions {
+        date_format: Some("%d.%m.%Y".into()),
+        ..CsvImportOptions::default()
+    };
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options).expect("csv parses");
+
+    assert_eq!(result.errors.len(), 0);
+    assert_eq!(result.records[0].invoice_date.to_string(), "2026-02-01");
+}
+
+#[test]
+fn collects_row_errors_without_panicking() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,,31/02/2026,abc,GBP\n",
+        "INV-002,Acme Ltd,2026-01-02,-5.00,GBP\n",
+        "INV-003,Acme Ltd,2026-01-03,1.234,GBP\n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.records.len(), 0);
+    assert!(result.errors.len() >= 5, "errors: {:?}", result.errors);
+    assert!(result
+        .errors
+        .iter()
+        .any(|e| e.field.as_deref() == Some("supplier_name")));
+    assert!(result
+        .errors
+        .iter()
+        .any(|e| e.field.as_deref() == Some("invoice_date")));
+    assert!(result
+        .errors
+        .iter()
+        .any(|e| e.field.as_deref() == Some("amount")));
+    assert_eq!(result.total_rows, 3);
+}
+
+#[test]
+fn rejects_csv_without_required_headers() {
+    let csv = "invoice_number,supplier_name\nINV-001,Acme Ltd\n";
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options()).expect_err("mapping must fail");
+
+    match error {
+        CoreError::InvalidMapping(message) => assert!(message.contains("invoice_date")),
+        other => panic!("unexpected error: {other:?}"),
+    }
+}
+
+#[test]
+fn rejects_conflicting_column_mapping() {
+    let csv = "A,B\n1,2\n";
+    let mapping = ColumnMapping {
+        invoice_number: Some("A".into()),
+        supplier_name: Some("A".into()),
+        invoice_date: Some("B".into()),
+        amount: Some("B".into()),
+        currency: Some("B".into()),
+        ..ColumnMapping::default()
+    };
+    let options = CsvImportOptions {
+        mapping,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options).expect_err("mapping must fail");
+    assert!(matches!(error, CoreError::InvalidMapping(_)));
+}
+
+#[test]
+fn enforces_row_limit() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,2026-01-01,10.00,GBP\n",
+        "INV-002,Acme Ltd,2026-01-01,10.00,GBP\n"
+    );
+    let options = CsvImportOptions {
+        max_rows: 1,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options).expect_err("row limit must fail");
+    match error {
+        CoreError::TooManyRows { limit } => assert_eq!(limit, 1),
+        other => panic!("unexpected error: {other:?}"),
+    }
+}
+
+#[test]
+fn parses_payments_with_optional_references() {
+    let csv = concat!(
+        "payment_reference,supplier_name,payment_date,amount,currency,invoice_reference\n",
+        "PAY-001,Acme Ltd,2026-01-03,1200.00,GBP,INV-001\n",
+        ",Beta Ltd,2026-01-04,50.00,GBP,\n"
+    );
+
+    let result = parse_payments_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.errors.len(), 0);
+    assert_eq!(result.records.len(), 2);
+    assert_eq!(
+        result.records[0].invoice_reference.as_deref(),
+        Some("INV-001")
+    );
+    assert_eq!(result.records[1].payment_reference, None);
+    assert_eq!(result.records[1].invoice_reference, None);
+}
+
+#[test]
+fn rejects_invalid_currency() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,2026-01-01,10.00,POUNDS\n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.records.len(), 0);
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].field.as_deref(), Some("currency"));
+}

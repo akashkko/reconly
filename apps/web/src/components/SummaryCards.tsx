@@ -1,0 +1,107 @@
+import { useState, type ReactNode } from 'react';
+import { CurrencyFlag } from '@/components/CurrencyFlag';
+import { CurrencySelect } from '@/components/CurrencySelect';
+import { currencyEntries, formatAmount } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { Summary } from '@/types';
+
+function Metric({
+  label,
+  value,
+  detail,
+  children,
+  className,
+  action,
+}: {
+  label: string;
+  value?: string;
+  detail?: string;
+  children?: ReactNode;
+  className?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={cn('min-w-0 bg-card p-5', className)}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          {label}
+        </p>
+        {action}
+      </div>
+      {value ? (
+        <p className="mt-2 text-[28px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
+          {value}
+        </p>
+      ) : null}
+      {children ? <div className="mt-3">{children}</div> : null}
+      {detail ? <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">{detail}</p> : null}
+    </div>
+  );
+}
+
+export function SummaryCards({ summary }: { summary: Summary }) {
+  const discrepancies =
+    summary.amount_discrepancies +
+    summary.date_discrepancies +
+    summary.supplier_mismatches +
+    summary.currency_mismatches;
+  const duplicates = summary.duplicate_payments + summary.duplicate_invoices;
+  const availableCurrencies = currencyEntries(summary.matched_by_currency).map(
+    (entry) => entry.currency,
+  );
+  const defaultCurrency = availableCurrencies.includes('MYR')
+    ? 'MYR'
+    : (availableCurrencies[0] ?? 'MYR');
+  const [selectedCurrency, setSelectedCurrency] = useState(defaultCurrency);
+  const selectedAmount = summary.matched_by_currency[selectedCurrency];
+
+  return (
+    <section
+      aria-label="Reconciliation summary"
+      className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border xl:grid-cols-5"
+    >
+      <Metric
+        label="Matched value"
+        className="col-span-2"
+        action={
+          <CurrencySelect value={selectedCurrency} onChange={setSelectedCurrency} />
+        }
+        detail={
+          selectedAmount
+            ? `${summary.matched} matched invoice${summary.matched === 1 ? '' : 's'} in this run`
+            : `No matched value in ${selectedCurrency}`
+        }
+      >
+        <div className="flex items-center gap-2">
+          <CurrencyFlag currency={selectedCurrency} className="h-4 w-6" />
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+            {selectedCurrency}
+          </span>
+          <span className="ml-1 font-mono text-[24px] font-medium tabular-nums tracking-tight text-foreground">
+            {selectedAmount ? formatAmount(selectedAmount) : '—'}
+          </span>
+        </div>
+      </Metric>
+      <Metric
+        label="Matched"
+        value={String(summary.matched)}
+        detail={`${summary.invoices_total} invoices · ${summary.payments_total} payments in this run`}
+      />
+      <Metric
+        label="Needs review"
+        value={String(summary.review_required)}
+        detail={`${summary.ambiguous_matches} ambiguous · ${duplicates} duplicate${
+          duplicates === 1 ? '' : 's'
+        } · ${summary.missing_payments + summary.unmatched_payments} missing/unmatched`}
+      />
+      <Metric
+        label="Discrepancies"
+        className="col-span-2 xl:col-span-1"
+        value={String(discrepancies)}
+        detail={`${summary.amount_discrepancies} amount · ${summary.date_discrepancies} date · ${
+          summary.supplier_mismatches + summary.currency_mismatches
+        } supplier/currency`}
+      />
+    </section>
+  );
+}

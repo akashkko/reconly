@@ -1,0 +1,302 @@
+use std::io::Cursor;
+
+use axum::{
+    extract::{Multipart, State},
+    http::StatusCode,
+    Json,
+};
+use reconciliation_core::csv_import::{
+    parse_invoices_csv, parse_payments_csv, ColumnMapping, CsvImportOptions,
+};
+use reconciliation_core::model::{InvoiceRecord, PaymentRecord};
+use sqlx::types::Json as SqlJson;
+use uuid::Uuid;
+
+use crate::db::ImportBatchRow;
+use crate::dto::ImportResponse;
+use crate::error::AppError;
+use crate::AppState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ImportKind {
+    Invoice,
+    Payment,
+}
+
+impl ImportKind {
+    fn parse(value: &str) -> Result<Self, AppError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "invoice" => Ok(Self::Invoice),
+            "payment" => Ok(Self::Payment),
+            other => Err(AppError::InvalidRequest(format!(
+                "Import kind must be 'invoice' or 'payment', not '{other}'."
+            ))),
+        }
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/imports",
+    tag = "imports",
+    request_body(content = String, content_type = "multipart/form-data", description = "Multipart fields: kind, file, optional mapping JSON and date_format"),
+    responses(
+        (status = 201, body = ImportResponse),
+        (status = 422, description = "CSV validation failed")
+    )
+)]
+pub async fn create_import(
+    State(state): State<AppState>,
+    mut multipart: Multipart,
+) -> Result<(StatusCode, Json<ImportResponse>), AppError> {
+    let mut kind: Option<String> = None;
+    let mut file: Option<(String, Vec<u8>)> = None;
+    let mut mapping: Option<ColumnMapping> = None;
+    let mut date_format: Option<String> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|error| AppError::InvalidRequest(format!("Malformed multipart upload: {error}")))?
+    {
+        let field_name = field.name().unwrap_or_default().to_string();
+        match field_name.as_str() {
+            "kind" => {
+                kind = Some(field.text().await.map_err(|error| {
+                    AppError::InvalidRequest(format!("Import kind could not be read: {error}"))
+                })?);
+            }
+            "mapping" => {
+                let text = field.text().await.map_err(|error| {
+                    AppError::InvalidRequest(format!("Column mapping could not be read: {error}"))
+                })?;
+                if !text.trim().is_empty() {
+                    mapping = Some(serde_json::from_str(&text).map_err(|error| {
+                        AppError::InvalidRequest(format!("Column mapping JSON is invalid: {error}"))
+                    })?);
+                }
+            }
+            "date_format" => {
+                let text = field.text().await.map_err(|error| {
+                    AppError::InvalidRequest(format!("Date format could not be read: {error}"))
+                })?;
+                date_format = if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(text)
+                };
+            }
+            "file" => {
+                if let Some(content_type) = field.content_type() {
+                    if !is_csv_content_type(content_type) {
+                        return Err(AppError::UnsupportedMediaType(format!(
+                            "Unsupported file content type '{content_type}'. Upload a CSV file."
+                        )));
+                    }
+                }
+
+                let filename = field.file_name().unwrap_or("upload.csv").to_string();
+                if !filename.to_ascii_lowercase().ends_with(".csv") {
+                    return Err(AppError::UnsupportedMediaType(
+                        "The uploaded file must have a .csv extension.".to_string(),
+                    ));
+                }
+
+                let bytes = field.bytes().await.map_err(|error| {
+                    AppError::InvalidRequest(format!(
+                        "The uploaded file could not be read: {error}"
+                    ))
+                })?;
+                if bytes.len() > state.max_upload_bytes {
+                    return Err(AppError::PayloadTooLarge(format!(
+                        "The uploaded file exceeds the {} MB limit.",
+                        state.max_upload_bytes / (1024 * 1024)
+                    )));
+                }
+                file = Some((filename, bytes.to_vec()));
+            }
+            _ => {
+                field.bytes().await.map_err(|error| {
+                    AppError::InvalidRequest(format!("Unexpected multipart field: {error}"))
+                })?;
+            }
+        }
+    }
+
+    let kind = ImportKind::parse(kind.as_deref().unwrap_or_default())?;
+    let (filename, bytes) =
+        file.ok_or_else(|| AppError::InvalidRequest("A CSV file is required.".to_string()))?;
+    let options = CsvImportOptions {
+        mapping: mapping.clone().unwrap_or_default(),
+        date_format,
+        max_rows: state.max_csv_rows,
+    };
+    let mapping = mapping.unwrap_or_default();
+
+    match kind {
+        ImportKind::Invoice => {
+            let parsed = parse_invoices_csv(Cursor::new(bytes), &options)?;
+            reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
+            let row = persist_invoices(&state, &filename, &mapping, &parsed.records).await?;
+            Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
+        }
+        ImportKind::Payment => {
+            let parsed = parse_payments_csv(Cursor::new(bytes), &options)?;
+            reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
+            let row = persist_payments(&state, &filename, &mapping, &parsed.records).await?;
+            Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
+        }
+    }
+}
+
+fn is_csv_content_type(content_type: &str) -> bool {
+    let essence = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    matches!(
+        essence.as_str(),
+        "text/csv"
+            | "application/csv"
+            | "application/vnd.ms-excel"
+            | "text/plain"
+            | "application/octet-stream"
+    )
+}
+
+fn reject_invalid(
+    errors: &[reconciliation_core::csv_import::CsvRowError],
+    total_rows: usize,
+    valid_rows: usize,
+) -> Result<(), AppError> {
+    if !errors.is_empty() {
+        return Err(AppError::validation(
+            format!(
+                "The CSV contains {} validation error(s) across {} data rows. No records were imported.",
+                errors.len(),
+                total_rows
+            ),
+            errors.to_vec(),
+        ));
+    }
+    if valid_rows == 0 {
+        return Err(AppError::validation(
+            "The CSV contains no data rows.".to_string(),
+            Vec::new(),
+        ));
+    }
+    Ok(())
+}
+
+async fn persist_invoices(
+    state: &AppState,
+    filename: &str,
+    mapping: &ColumnMapping,
+    records: &[InvoiceRecord],
+) -> Result<ImportBatchRow, AppError> {
+    let mut transaction = state.pool.begin().await?;
+    let import_id = Uuid::new_v4();
+    let row_count = i32::try_from(records.len())
+        .map_err(|_| AppError::Internal("Row count exceeds the supported range.".to_string()))?;
+
+    let row = sqlx::query_as::<_, ImportBatchRow>(
+        "INSERT INTO import_batches (id, kind, original_filename, row_count, column_mapping)
+         VALUES ($1, 'invoice', $2, $3, $4)
+         RETURNING id, kind, original_filename, row_count, created_at",
+    )
+    .bind(import_id)
+    .bind(filename)
+    .bind(row_count)
+    .bind(SqlJson(mapping.clone()))
+    .fetch_one(&mut *transaction)
+    .await?;
+
+    for record in records {
+        let source_row = i32::try_from(record.source_row).map_err(|_| {
+            AppError::Internal("Source row exceeds the supported range.".to_string())
+        })?;
+        sqlx::query(
+            "INSERT INTO invoices
+             (id, import_id, source_row, invoice_number, supplier_name, invoice_date, due_date, amount, currency, purchase_order)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(import_id)
+        .bind(source_row)
+        .bind(&record.invoice_number)
+        .bind(&record.supplier_name)
+        .bind(record.invoice_date)
+        .bind(record.due_date)
+        .bind(record.amount)
+        .bind(&record.currency)
+        .bind(&record.purchase_order)
+        .execute(&mut *transaction)
+        .await?;
+    }
+
+    transaction.commit().await?;
+    Ok(row)
+}
+
+async fn persist_payments(
+    state: &AppState,
+    filename: &str,
+    mapping: &ColumnMapping,
+    records: &[PaymentRecord],
+) -> Result<ImportBatchRow, AppError> {
+    let mut transaction = state.pool.begin().await?;
+    let import_id = Uuid::new_v4();
+    let row_count = i32::try_from(records.len())
+        .map_err(|_| AppError::Internal("Row count exceeds the supported range.".to_string()))?;
+
+    let row = sqlx::query_as::<_, ImportBatchRow>(
+        "INSERT INTO import_batches (id, kind, original_filename, row_count, column_mapping)
+         VALUES ($1, 'payment', $2, $3, $4)
+         RETURNING id, kind, original_filename, row_count, created_at",
+    )
+    .bind(import_id)
+    .bind(filename)
+    .bind(row_count)
+    .bind(SqlJson(mapping.clone()))
+    .fetch_one(&mut *transaction)
+    .await?;
+
+    for record in records {
+        let source_row = i32::try_from(record.source_row).map_err(|_| {
+            AppError::Internal("Source row exceeds the supported range.".to_string())
+        })?;
+        sqlx::query(
+            "INSERT INTO payments
+             (id, import_id, source_row, payment_reference, supplier_name, payment_date, amount, currency, invoice_reference)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(import_id)
+        .bind(source_row)
+        .bind(&record.payment_reference)
+        .bind(&record.supplier_name)
+        .bind(record.payment_date)
+        .bind(record.amount)
+        .bind(&record.currency)
+        .bind(&record.invoice_reference)
+        .execute(&mut *transaction)
+        .await?;
+    }
+
+    transaction.commit().await?;
+    Ok(row)
+}
+
+impl From<ImportBatchRow> for ImportResponse {
+    fn from(row: ImportBatchRow) -> Self {
+        Self {
+            id: row.id,
+            kind: row.kind,
+            original_filename: row.original_filename,
+            row_count: row.row_count,
+            created_at: row.created_at,
+        }
+    }
+}

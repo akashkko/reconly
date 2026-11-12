@@ -1,0 +1,17 @@
+[package]
+name = "reconciliation-core"
+description = "Deterministic CSV reconciliation engine for Reconly"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono.workspace = true
+csv.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

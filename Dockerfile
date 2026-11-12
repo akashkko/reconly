@@ -1,0 +1,25 @@
+FROM rust:1.99-bookworm AS builder
+
+WORKDIR /app
+
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY apps/api ./apps/api
+COPY migrations ./migrations
+
+RUN cargo build --release --bin reconly-api
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home reconly
+
+COPY --from=builder /app/target/release/reconly-api /usr/local/bin/reconly-api
+
+USER reconly
+EXPOSE 8080
+
+ENV PORT=8080
+CMD ["reconly-api"]

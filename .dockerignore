@@ -1,0 +1,16 @@
+.git
+.gitignore
+.github
+target
+**/target
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+.playwright-mcp
+*.log
+*.png
+docs
+tests
+sample-data
