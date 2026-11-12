@@ -83,6 +83,11 @@ export function formatMoney(amount: string, currency: string): string {
   }
 }
 
+export function isZeroDecimal(value: string): boolean {
+  const parsed = parseDecimal(value);
+  return parsed !== null && parsed.whole === '0' && /^0*$/.test(parsed.fraction);
+}
+
 export function formatAmount(amount: string): string {
   const parsed = parseDecimal(amount);
   if (!parsed) {
@@ -90,6 +95,33 @@ export function formatAmount(amount: string): string {
   }
   const fraction = parsed.fraction.padEnd(2, '0').slice(0, 2);
   return `${parsed.negative ? '-' : ''}${groupDigits(parsed.whole)}.${fraction}`;
+}
+
+function compareDecimalStrings(left: string, right: string): number {
+  const a = parseDecimal(left);
+  const b = parseDecimal(right);
+  if (!a || !b) {
+    return left.localeCompare(right);
+  }
+  if (a.negative !== b.negative) {
+    return a.negative ? -1 : 1;
+  }
+  const sign = a.negative ? -1 : 1;
+  const aWhole = a.whole.replace(/^0+/, '') || '0';
+  const bWhole = b.whole.replace(/^0+/, '') || '0';
+  if (aWhole.length !== bWhole.length) {
+    return sign * (aWhole.length - bWhole.length);
+  }
+  if (aWhole !== bWhole) {
+    return sign * (aWhole < bWhole ? -1 : 1);
+  }
+  const scale = Math.max(a.fraction.length, b.fraction.length);
+  const aFraction = a.fraction.padEnd(scale, '0');
+  const bFraction = b.fraction.padEnd(scale, '0');
+  if (aFraction === bFraction) {
+    return 0;
+  }
+  return sign * (aFraction < bFraction ? -1 : 1);
 }
 
 export function currencyEntries(
@@ -104,7 +136,7 @@ export function currencyEntries(
       if (right.currency === 'MYR' && left.currency !== 'MYR') {
         return 1;
       }
-      const amountDifference = Number(right.amount) - Number(left.amount);
+      const amountDifference = compareDecimalStrings(right.amount, left.amount);
       return amountDifference !== 0
         ? amountDifference
         : left.currency.localeCompare(right.currency);

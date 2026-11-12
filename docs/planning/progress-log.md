@@ -3,6 +3,64 @@
 Newest entries first. Each entry records what changed, verification evidence and
 follow-ups.
 
+## 2026-11-12 — Phase 2 hardening, Home analytics and release readiness
+
+### Audit and correctness
+
+- Created `docs/audits/phase-2-audit.md` from five independent read-only audits
+  and verified the Critical/High findings against the code.
+- Fixed strict amount parsing (`1,50` and malformed grouping are rejected),
+  `NUMERIC(18,2)` magnitude caps, NUL text rejection, checked decimal
+  aggregation and duplicate/optional mapping conflicts.
+- Changed matching so exact-reference/exact-supplier payments are prioritised;
+  ambiguous/mismatched outcomes no longer block a later definitive match, and
+  unmatched explanations state the actual consumption reason.
+- Pre-normalised suppliers and indexed invoices by supplier/currency for
+  reference-less matching; moved reconciliation CPU work to a blocking task.
+- Added currency allow-list enforcement and duplicate-header validation.
+
+### Product and UI
+
+- Added the official Reconly logo to the sidebar, mobile header and favicon;
+  renamed the Overview tab to Home while retaining the overview.
+- Reworked the sidebar into a light rail with blue active states, Home /
+  Reconciliation / Findings navigation and a prominent bottom promotional
+  card with gradient artwork. Replaced the green accent with #08149c and
+  removed the header's workspace label.
+- Added a time-based Good morning / afternoon / evening greeting and the
+  requested descriptive copy; refreshed the documented screenshots.
+- Added the Home analytics bento: matched value trend, matched vs exception
+  activity, exception treemap, monthly performance, date-range and currency
+  filters, sparse data and limited-history states.
+- Added `/api/v1/analytics` and `/api/v1/findings`, migration `0002` for
+  result-level currency isolation, and a Findings page for chart click-throughs.
+- Added multi-origin `CORS_ALLOWED_ORIGINS`, `/ready`, graceful shutdown,
+  container healthchecks, non-root nginx runtime, loopback-only Compose DB port
+  and a tested backup/restore drill script.
+- Fixed stale upload responses and cross-currency variance display.
+
+### Verification (actual)
+
+- `cargo test --workspace`: **65 passed** (49 core, 16 API).
+- `cargo clippy --workspace --all-targets -- -D warnings`: passed.
+- `cargo fmt --all -- --check`: passed.
+- `npm run typecheck`: passed.
+- `npm run test:run`: **53 passed** across 9 files.
+- `npm run test:e2e`: **1 passed** against the Compose stack.
+- `npm run build`: passed.
+- `docker compose up -d --build`: API and web healthy; API runs as UID 10001,
+  nginx as UID 101.
+- `scripts/restore-drill.sh`: import/invoice/payment/reconciliation/result row
+  counts matched after restore (16/104/104/3/47 at the last run).
+- Browser checks: Home analytics, currency filters, findings drill-down,
+  detail review and export; 0 console errors.
+
+### Remaining
+
+- Hosted Railway/Vercel deployment behind an authenticating edge layer.
+- Hosted backup restore and v0.1.0 tag.
+- Remaining low-priority audit items are recorded in the audit report.
+
 ## 2026-11-12 — Phase 4 hardening and UI/UX pass
 
 ### Changed
@@ -11,7 +69,7 @@ follow-ups.
   CSV export; OpenAPI/Swagger enabled.
 - Added Dockerfile, nginx frontend image, Compose stack and CI workflow.
 - Completed a full UI/UX pass: light editorial fintech layout, restrained
-  evergreen accent, Inter/IBM Plex Mono typography, tabular financial values,
+  deep blue accent (#08149c), Inter/IBM Plex Mono typography, tabular financial values,
   cohesive 8px radii, information-dense tables and responsive mobile cards.
 - Removed decorative badges, icon boxes, duplicate CTAs and status pills.
 - Reworked the upload workflow with readiness-aware actions, inline mapping

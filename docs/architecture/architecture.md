@@ -269,6 +269,26 @@ flowchart LR
 
 Operational detail: [deployment-guide.md](../deployment/deployment-guide.md).
 
+## 10a. Analytics and Home dashboard
+
+The API exposes read-only aggregation endpoints over persisted reconciliation
+results:
+
+- `GET /api/v1/analytics` returns matched value, matched/exception activity,
+  status and discrepancy counts, outstanding exposure by exception type, and
+  monthly performance for a date range and one selected currency.
+- `GET /api/v1/findings` returns cross-run findings for chart click-throughs,
+  filtered by status, matched/exception group, currency and date.
+
+`reconciliation_results.currency` is denormalised in migration `0002` so every
+aggregate can filter by currency without combining MYR, USD, EUR, INR or GBP.
+Matched value is sourced from the run summary's `matched_by_currency` map. The
+Home dashboard uses sparse buckets; it does not fabricate zero-filled trends or
+percentages. Monthly comparison is labelled as limited until at least two
+months contain activity. The bento cards are adapted from the supplied
+AnalyticsBento visual component, using SVG charts and the existing Reconly
+design tokens; no additional charting dependency is required.
+
 ## 11. Quality attributes
 
 | Attribute | Approach |
@@ -285,12 +305,12 @@ Operational detail: [deployment-guide.md](../deployment/deployment-guide.md).
 ### Known performance characteristics
 
 Duplicate detection and reference matching use hash maps. Reference-less
-matching evaluates every unconsumed invoice for each reference-less payment;
-the worst case is quadratic in the number of rows. At the MVP limit of 10,000 ×
-10,000 this is acceptable only if the proportion of reference-less payments
-stays modest; the Phase 4 performance check measures the real workload and may
-introduce a supplier-level index if needed. No such optimisation changes the
-matching semantics.
+matching now indexes invoices by normalised supplier and currency and evaluates
+only the matching bucket; a pathological bucket containing every invoice can
+still be quadratic. At the MVP limit of 10,000 x 10,000 this is bounded by the
+row limit, and CPU-heavy matching is moved off async workers in the API. No
+optimisation changes matching semantics. Analytics queries use the
+`(currency, status)` index and the run `created_at` index.
 
 ## 12. Constraints and non-goals
 

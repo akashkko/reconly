@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{header, HeaderValue, Request, StatusCode};
 use http_body_util::BodyExt;
 use reconly_api::{app, AppState};
 use serde_json::{json, Value};
@@ -11,7 +11,7 @@ fn test_state(pool: PgPool, max_csv_rows: usize) -> AppState {
         pool,
         max_upload_bytes: 1024 * 1024,
         max_csv_rows,
-        cors_origin: "http://localhost:5173".to_string(),
+        cors_allowed_origins: vec![HeaderValue::from_static("http://localhost:5173")],
     }
 }
 
@@ -365,4 +365,334 @@ async fn missing_reconciliation_returns_404(pool: PgPool) {
         .await
         .expect("response");
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+async fn get_json(pool: &PgPool, uri: &str) -> (StatusCode, Value) {
+    let response = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = response.status();
+    (status, response_json(response).await)
+}
+
+const USD_INVOICES: &str = concat!(
+    "invoice_number,supplier_name,invoice_date,due_date,amount,currency,purchase_order\n",
+    "USD-001,Acme Sdn Bhd,2026-01-02,2026-02-01,500.00,USD,PO-USD-1\n"
+);
+
+const USD_PAYMENTS: &str = concat!(
+    "payment_reference,supplier_name,payment_date,amount,currency,invoice_reference\n",
+    "PAY-USD-1,Acme Sdn Bhd,2026-01-03,500.00,USD,USD-001\n"
+);
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn readiness_checks_the_database(pool: PgPool) {
+    let response = app(test_state(pool, 1_000))
+        .oneshot(
+            Request::builder()
+                .uri("/ready")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response_json(response).await;
+    assert_eq!(body["status"], "ready");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cors_allows_only_configured_origins(pool: PgPool) {
+    let allowed = Request::builder()
+        .uri("/health")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .body(Body::empty())
+        .expect("request");
+    let response = app(test_state(pool.clone(), 1_000))
+        .oneshot(allowed)
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|value| value.to_str().ok()),
+        Some("http://localhost:5173")
+    );
+
+    let denied = Request::builder()
+        .uri("/health")
+        .header(header::ORIGIN, "https://evil.example")
+        .body(Body::empty())
+        .expect("request");
+    let response = app(test_state(pool, 1_000))
+        .oneshot(denied)
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+        .is_none());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn analytics_empty_state_returns_zeroes_and_no_false_history(pool: PgPool) {
+    let today = chrono::Utc::now().date_naive();
+    let uri = format!("/api/v1/analytics?from={today}&to={today}&currency=MYR");
+    let (status, body) = get_json(&pool, &uri).await;
+
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["totals"]["runs"], 0);
+    assert_eq!(body["totals"]["matched"], 0);
+    assert_eq!(body["totals"]["exceptions"], 0);
+    assert_eq!(body["matched_value"]["total"], "0.00");
+    assert_eq!(body["matched_value"]["currency"], "MYR");
+    assert_eq!(body["sufficient_history"], false);
+    assert_eq!(
+        body["status_breakdown"].as_array().expect("statuses").len(),
+        10
+    );
+    assert_eq!(body["activity"].as_array().expect("activity").len(), 0);
+
+    let (findings_status, findings) = get_json(
+        &pool,
+        &format!("/api/v1/findings?from={today}&to={today}&currency=MYR"),
+    )
+    .await;
+    assert_eq!(findings_status, StatusCode::OK);
+    assert_eq!(findings["total"], 0);
+    assert_eq!(findings["items"].as_array().expect("items").len(), 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn analytics_isolates_currencies_and_powers_findings_filters(pool: PgPool) {
+    let today = chrono::Utc::now().date_naive();
+    let (_, myr_invoice) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    let (_, myr_payment) = upload(&pool, "payment", "payments.csv", PAYMENTS, None).await;
+    let (_, usd_invoice) = upload(&pool, "invoice", "usd-invoices.csv", USD_INVOICES, None).await;
+    let (_, usd_payment) = upload(&pool, "payment", "usd-payments.csv", USD_PAYMENTS, None).await;
+
+    let (_, myr_run) = create_reconciliation(
+        &pool,
+        myr_invoice["id"].as_str().expect("myr invoice id"),
+        myr_payment["id"].as_str().expect("myr payment id"),
+        None,
+    )
+    .await;
+    let (_, usd_run) = create_reconciliation(
+        &pool,
+        usd_invoice["id"].as_str().expect("usd invoice id"),
+        usd_payment["id"].as_str().expect("usd payment id"),
+        None,
+    )
+    .await;
+    assert_eq!(myr_run["summary"]["matched"], 1);
+    assert_eq!(usd_run["summary"]["matched"], 1);
+
+    let (status, myr) = get_json(
+        &pool,
+        &format!("/api/v1/analytics?from={today}&to={today}&currency=MYR"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {myr}");
+    assert_eq!(myr["totals"]["matched"], 1);
+    assert_eq!(myr["totals"]["exceptions"], 1);
+    assert_eq!(myr["matched_value"]["total"], "5200.00");
+    assert_eq!(myr["activity"][0]["matched"], 1);
+    assert_eq!(myr["activity"][0]["exceptions"], 1);
+
+    let missing_exposure = myr["outstanding_exposure"]
+        .as_array()
+        .expect("exposure")
+        .iter()
+        .find(|entry| entry["status"] == "missing_payment")
+        .expect("missing exposure");
+    assert_eq!(missing_exposure["amount"], "3100.00");
+
+    let (_, usd) = get_json(
+        &pool,
+        &format!("/api/v1/analytics?from={today}&to={today}&currency=USD"),
+    )
+    .await;
+    assert_eq!(usd["totals"]["matched"], 1);
+    assert_eq!(usd["totals"]["exceptions"], 0);
+    assert_eq!(usd["matched_value"]["total"], "500.00");
+    assert_eq!(usd["activity"][0]["matched"], 1);
+    assert_eq!(usd["activity"][0]["exceptions"], 0);
+
+    let (findings_status, missing_findings) = get_json(
+        &pool,
+        &format!("/api/v1/findings?from={today}&to={today}&currency=MYR&status=missing_payment"),
+    )
+    .await;
+    assert_eq!(findings_status, StatusCode::OK);
+    assert_eq!(missing_findings["total"], 1);
+    assert_eq!(missing_findings["items"][0]["currency"], "MYR");
+    assert_eq!(
+        missing_findings["items"][0]["reconciliation_id"],
+        myr_run["id"]
+    );
+
+    let (_, exception_findings) = get_json(
+        &pool,
+        &format!("/api/v1/findings?from={today}&to={today}&currency=MYR&group=exception"),
+    )
+    .await;
+    assert_eq!(exception_findings["total"], 1);
+
+    let (_, usd_findings) = get_json(
+        &pool,
+        &format!("/api/v1/findings?from={today}&to={today}&currency=USD&group=matched"),
+    )
+    .await;
+    assert_eq!(usd_findings["total"], 1);
+    assert_eq!(usd_findings["items"][0]["currency"], "USD");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn analytics_buckets_monthly_performance_from_run_dates(pool: PgPool) {
+    let (_, invoice) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    let (_, payment) = upload(&pool, "payment", "payments.csv", PAYMENTS, None).await;
+    let invoice_id = invoice["id"].as_str().expect("invoice id");
+    let payment_id = payment["id"].as_str().expect("payment id");
+
+    let (_, january_run) = create_reconciliation(&pool, invoice_id, payment_id, None).await;
+    let (_, february_run) = create_reconciliation(&pool, invoice_id, payment_id, None).await;
+    let january_id = uuid::Uuid::parse_str(january_run["id"].as_str().expect("jan id"))
+        .expect("valid january id");
+    let february_id = uuid::Uuid::parse_str(february_run["id"].as_str().expect("feb id"))
+        .expect("valid february id");
+
+    let january = chrono::DateTime::parse_from_rfc3339("2026-01-15T10:00:00Z")
+        .expect("january timestamp")
+        .with_timezone(&chrono::Utc);
+    let february = chrono::DateTime::parse_from_rfc3339("2026-02-15T10:00:00Z")
+        .expect("february timestamp")
+        .with_timezone(&chrono::Utc);
+    sqlx::query("UPDATE reconciliations SET created_at = $1 WHERE id = $2")
+        .bind(january)
+        .bind(january_id)
+        .execute(&pool)
+        .await
+        .expect("update january");
+    sqlx::query("UPDATE reconciliations SET created_at = $1 WHERE id = $2")
+        .bind(february)
+        .bind(february_id)
+        .execute(&pool)
+        .await
+        .expect("update february");
+
+    let (status, body) = get_json(
+        &pool,
+        "/api/v1/analytics?from=2026-01-01&to=2026-02-28&currency=MYR",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["totals"]["runs"], 2);
+    assert_eq!(body["matched_value"]["total"], "10400.00");
+    assert_eq!(body["sufficient_history"], true);
+
+    let monthly = body["monthly_performance"]
+        .as_array()
+        .expect("monthly performance");
+    assert_eq!(monthly.len(), 2);
+    assert_eq!(monthly[0]["month"], "2026-01-01");
+    assert_eq!(monthly[0]["matched"], 1);
+    assert_eq!(monthly[0]["exceptions"], 1);
+    assert_eq!(monthly[1]["month"], "2026-02-01");
+    assert_eq!(monthly[1]["matched"], 1);
+    assert_eq!(monthly[1]["exceptions"], 1);
+
+    let activity = body["activity"].as_array().expect("activity");
+    assert_eq!(activity.len(), 2);
+    let january_bucket = activity
+        .iter()
+        .find(|entry| entry["bucket"] == "2026-01-15")
+        .expect("january bucket");
+    assert_eq!(january_bucket["matched"], 1);
+    assert_eq!(january_bucket["exceptions"], 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn analytics_rejects_unsupported_currency_and_invalid_ranges(pool: PgPool) {
+    let (status, body) = get_json(
+        &pool,
+        "/api/v1/analytics?from=2026-01-01&to=2026-01-02&currency=ABC",
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
+
+    let (status, body) = get_json(&pool, "/api/v1/analytics?from=2026-02-01&to=2026-01-01").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "body: {body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn malformed_http_inputs_use_the_json_error_envelope(pool: PgPool) {
+    let bad_json = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/reconciliations")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(bad_json.status(), StatusCode::BAD_REQUEST);
+    assert!(bad_json
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .starts_with("application/json"));
+    let bad_json_body = response_json(bad_json).await;
+    assert_eq!(bad_json_body["error"]["code"], "invalid_request");
+
+    let bad_uuid = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/reconciliations/not-a-uuid")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(bad_uuid.status(), StatusCode::BAD_REQUEST);
+    let bad_uuid_body = response_json(bad_uuid).await;
+    assert_eq!(bad_uuid_body["error"]["code"], "invalid_request");
+
+    let bad_multipart = app(test_state(pool.clone(), 1_000))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/imports")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(bad_multipart.status(), StatusCode::BAD_REQUEST);
+    let bad_multipart_body = response_json(bad_multipart).await;
+    assert_eq!(bad_multipart_body["error"]["code"], "invalid_request");
+
+    let (status, body) = upload(
+        &pool,
+        "invoice",
+        "invoices.csv",
+        "invoice_number,supplier_name\nINV-1,Acme\n",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "body: {body}");
+    assert_eq!(body["error"]["code"], "validation_failed");
 }

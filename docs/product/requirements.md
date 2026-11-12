@@ -383,6 +383,59 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
   discrepancy, duplicate, missing and unmatched outcomes.
 - Sample files use fictional suppliers and contain no real financial data.
 
+## 5a. Home analytics
+
+### FR-034 — Aggregate analytics API
+
+**Phase:** 3 / 4
+**Acceptance criteria**
+- `GET /api/v1/analytics` returns matched value, matched/exception activity,
+  status/discrepancy counts, outstanding exposure by exception type and monthly
+  performance.
+- Date range defaults to 90 days, is capped at 365 days, and rejects inverted
+  ranges.
+- Every monetary value is a decimal string in the selected currency.
+
+### FR-035 — Currency isolation
+
+**Phase:** 3 / 4
+**Acceptance criteria**
+- Analytics accepts MYR, USD, EUR, INR and GBP and filters all counts and
+  amounts by the selected currency.
+- Matched value is read from `matched_by_currency`; no cross-currency sum or FX
+  conversion is performed.
+- Status, activity and exposure counts exclude findings in other currencies.
+
+### FR-036 — Home dashboard
+
+**Phase:** 3 / 4
+**Acceptance criteria**
+- Home shows matched value over time, matched vs exception activity, exception
+  treemap and monthly performance using real persisted data.
+- Date-range and currency filters refresh the data.
+- Chart elements navigate to `/findings` with the corresponding status/group,
+  date and currency filters.
+- The Home tab label is used; overview functionality remains available.
+
+### FR-037 — Honest analytics states
+
+**Phase:** 3 / 4
+**Acceptance criteria**
+- Loading, empty, insufficient-history and API error states are visible.
+- Sparse buckets are not zero-filled into misleading trends.
+- No percentage/delta is shown when the underlying periods cannot support it.
+- Outstanding exposure amounts use a documented category formula and never mix
+  currencies.
+
+### FR-038 — Findings drill-down
+
+**Phase:** 3 / 4
+**Acceptance criteria**
+- `GET /api/v1/findings` filters by status, matched/exception group, currency
+  and date range with bounded pagination.
+- The Findings page shows status, run date, invoice/payment reference, supplier,
+  amount and explanation, and links back to the reconciliation run.
+
 ## 6. Non-functional requirements
 
 ### NFR-001 — Financial precision

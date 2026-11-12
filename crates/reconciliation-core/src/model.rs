@@ -5,6 +5,31 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+/// Currencies supported by the MVP. Currencies are never converted.
+pub const SUPPORTED_CURRENCIES: [&str; 5] = ["MYR", "USD", "EUR", "INR", "GBP"];
+
+pub const ALL_STATUSES: [ReconciliationStatus; 10] = [
+    ReconciliationStatus::Matched,
+    ReconciliationStatus::AmountDiscrepancy,
+    ReconciliationStatus::DateDiscrepancy,
+    ReconciliationStatus::SupplierMismatch,
+    ReconciliationStatus::CurrencyMismatch,
+    ReconciliationStatus::DuplicatePayment,
+    ReconciliationStatus::DuplicateInvoice,
+    ReconciliationStatus::MissingPayment,
+    ReconciliationStatus::UnmatchedPayment,
+    ReconciliationStatus::AmbiguousMatch,
+];
+
+/// Largest value representable by the database's `NUMERIC(18,2)` columns.
+pub fn max_amount() -> Decimal {
+    Decimal::new(999_999_999_999_999_999, 2)
+}
+
+pub fn is_supported_currency(value: &str) -> bool {
+    SUPPORTED_CURRENCIES.contains(&value)
+}
+
 /// A validated invoice row imported from a CSV file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InvoiceRecord {

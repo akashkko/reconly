@@ -2,6 +2,12 @@ node_modules
 dist
 coverage
 .vite
+e2e
+playwright-report
+test-results
+playwright.config.ts
 *.log
 Dockerfile
 .dockerignore
+.env
+.env.*

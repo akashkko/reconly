@@ -48,6 +48,10 @@ Never add database or HTTP dependencies to `reconciliation-core`.
   matching rules.
 - Every reconciliation result must remain explainable: status, criteria,
   explanation and `review_required`.
+- Home analytics are read-only aggregates over persisted results. Every
+  analytics query filters by the selected currency; never combine currencies or
+  invent zero-filled trends/percentages. Chart click-throughs use
+  `/api/v1/findings`.
 - Matching is deterministic. Do not introduce randomness, time-dependent
   behaviour, LLM calls or heuristic scoring in the MVP.
 - Never auto-match a payment without an invoice reference. A unique
@@ -95,7 +99,8 @@ Never add database or HTTP dependencies to `reconciliation-core`.
 - `apps/api`: integration tests against PostgreSQL for upload validation,
   reconciliation, history and export.
 - `apps/web`: component/unit tests for money formatting, API mapping and the
-  upload workflow; Playwright smoke test for the critical path where feasible.
+  upload workflow; committed Playwright E2E for upload → mapping → reconcile →
+  currency filtering → review → findings drill-down → export.
 - A phase is not complete while critical tests fail.
 - Never claim a test passed unless it was executed and the output was checked.
 - Do not weaken or delete tests to make a change pass.
@@ -110,7 +115,8 @@ Never add database or HTTP dependencies to `reconciliation-core`.
 - Validate all external input at the API boundary; do not trust the frontend.
 - The MVP is single-user and has no authentication. Do not expose it as a
   multi-tenant service. Document this limitation in security reviews.
-- Keep CORS restricted to configured origins.
+- Keep CORS restricted to the validated `CORS_ALLOWED_ORIGINS` allow-list; never
+  accept `*`.
 - Use parameterised database queries and least-privilege runtime configuration.
 
 ## 7. Documentation Maintenance
@@ -167,7 +173,9 @@ cargo run -p reconly-api
 npm --prefix apps/web install
 npm --prefix apps/web run typecheck
 npm --prefix apps/web test -- --run
+npm --prefix apps/web run test:e2e
 npm --prefix apps/web run build
+bash scripts/restore-drill.sh
 ```
 
 PostgreSQL for local API work:

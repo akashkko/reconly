@@ -97,11 +97,11 @@ export function ReconciliationDetailPage() {
       <EmptyState
         icon={FileQuestion}
         title="Reconciliation not found"
-        description="This run does not exist, or it may have been removed. Check the history on the overview."
+        description="This run does not exist, or it may have been removed. Check the history on Home."
         action={
           <Link to="/" className={buttonVariants()}>
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Back to overview
+            Back to Home
           </Link>
         }
       />
@@ -131,7 +131,7 @@ export function ReconciliationDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Back to overview
+          Back to Home
         </Link>
       </div>
     );
@@ -147,7 +147,7 @@ export function ReconciliationDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Overview
+          Home
         </Link>
 
         <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">

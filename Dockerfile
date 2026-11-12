@@ -12,7 +12,7 @@ RUN cargo build --release --bin reconly-api
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home reconly
 
@@ -22,4 +22,6 @@ USER reconly
 EXPOSE 8080
 
 ENV PORT=8080
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=5 \
+    CMD curl -fsS http://localhost:8080/ready || exit 1
 CMD ["reconly-api"]

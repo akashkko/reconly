@@ -8,14 +8,17 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
-use crate::model::{InvoiceRecord, PaymentRecord};
+use crate::model::{max_amount, InvoiceRecord, PaymentRecord};
 use crate::normalize::{collapse_whitespace, normalize_currency};
 
 const DEFAULT_MAX_ROWS: usize = 10_000;
+const HARD_MAX_ROWS: usize = 10_000;
+const MAX_TEXT_CHARS: usize = 500;
 
 /// Maps logical fields to CSV header names. When a field is `None`, the
 /// canonical header name is used (for example `invoice_number`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ColumnMapping {
     pub invoice_number: Option<String>,
     pub supplier_name: Option<String>,
@@ -31,7 +34,7 @@ pub struct ColumnMapping {
 
 /// Options for a single CSV import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct CsvImportOptions {
     pub mapping: ColumnMapping,
     /// Optional `chrono` date format. When absent, ISO and common day-first
@@ -93,13 +96,20 @@ impl InvoiceColumns {
             currency: required_column(index, &mapping.currency, "currency")?,
             purchase_order: optional_column(index, &mapping.purchase_order, "purchase_order")?,
         };
-        ensure_unique_columns(&[
+        let mut mapped = vec![
             ("invoice_number", columns.invoice_number),
             ("supplier_name", columns.supplier_name),
             ("invoice_date", columns.invoice_date),
             ("amount", columns.amount),
             ("currency", columns.currency),
-        ])?;
+        ];
+        if let Some(position) = columns.due_date {
+            mapped.push(("due_date", position));
+        }
+        if let Some(position) = columns.purchase_order {
+            mapped.push(("purchase_order", position));
+        }
+        ensure_unique_columns(&mapped)?;
         Ok(columns)
     }
 }
@@ -131,12 +141,19 @@ impl PaymentColumns {
                 "invoice_reference",
             )?,
         };
-        ensure_unique_columns(&[
+        let mut mapped = vec![
             ("supplier_name", columns.supplier_name),
             ("payment_date", columns.payment_date),
             ("amount", columns.amount),
             ("currency", columns.currency),
-        ])?;
+        ];
+        if let Some(position) = columns.payment_reference {
+            mapped.push(("payment_reference", position));
+        }
+        if let Some(position) = columns.invoice_reference {
+            mapped.push(("invoice_reference", position));
+        }
+        ensure_unique_columns(&mapped)?;
         Ok(columns)
     }
 }
@@ -165,10 +182,9 @@ pub fn parse_invoices_csv<R: Read>(
     for (offset, record) in reader.records().enumerate() {
         let record = record?;
         total_rows += 1;
-        if total_rows > options.max_rows {
-            return Err(CoreError::TooManyRows {
-                limit: options.max_rows,
-            });
+        let max_rows = options.max_rows.min(HARD_MAX_ROWS);
+        if total_rows > max_rows {
+            return Err(CoreError::TooManyRows { limit: max_rows });
         }
         let row = offset + 2;
         let mut row_errors = Vec::new();
@@ -207,17 +223,24 @@ pub fn parse_invoices_csv<R: Read>(
             .and_then(|value| parse_amount_field(&value, "amount", row, &mut row_errors));
         let currency = required_text(&record, columns.currency, "currency", row, &mut row_errors)
             .and_then(|value| parse_currency_field(&value, "currency", row, &mut row_errors));
-        let due_date = optional_text(&record, columns.due_date).and_then(|value| {
-            parse_date_field(
-                &value,
-                options.date_format.as_deref(),
-                "due_date",
-                row,
-                &mut row_errors,
-            )
-        });
-        let purchase_order =
-            optional_text(&record, columns.purchase_order).map(|value| collapse_whitespace(&value));
+        let due_date = optional_text(&record, columns.due_date, "due_date", row, &mut row_errors)
+            .and_then(|value| {
+                parse_date_field(
+                    &value,
+                    options.date_format.as_deref(),
+                    "due_date",
+                    row,
+                    &mut row_errors,
+                )
+            });
+        let purchase_order = optional_text(
+            &record,
+            columns.purchase_order,
+            "purchase_order",
+            row,
+            &mut row_errors,
+        )
+        .map(|value| collapse_whitespace(&value));
 
         if row_errors.is_empty() {
             if let (
@@ -275,16 +298,21 @@ pub fn parse_payments_csv<R: Read>(
     for (offset, record) in reader.records().enumerate() {
         let record = record?;
         total_rows += 1;
-        if total_rows > options.max_rows {
-            return Err(CoreError::TooManyRows {
-                limit: options.max_rows,
-            });
+        let max_rows = options.max_rows.min(HARD_MAX_ROWS);
+        if total_rows > max_rows {
+            return Err(CoreError::TooManyRows { limit: max_rows });
         }
         let row = offset + 2;
         let mut row_errors = Vec::new();
 
-        let payment_reference = optional_text(&record, columns.payment_reference)
-            .map(|value| collapse_whitespace(&value));
+        let payment_reference = optional_text(
+            &record,
+            columns.payment_reference,
+            "payment_reference",
+            row,
+            &mut row_errors,
+        )
+        .map(|value| collapse_whitespace(&value));
         let supplier_name = required_text(
             &record,
             columns.supplier_name,
@@ -312,8 +340,14 @@ pub fn parse_payments_csv<R: Read>(
             .and_then(|value| parse_amount_field(&value, "amount", row, &mut row_errors));
         let currency = required_text(&record, columns.currency, "currency", row, &mut row_errors)
             .and_then(|value| parse_currency_field(&value, "currency", row, &mut row_errors));
-        let invoice_reference = optional_text(&record, columns.invoice_reference)
-            .map(|value| collapse_whitespace(&value));
+        let invoice_reference = optional_text(
+            &record,
+            columns.invoice_reference,
+            "invoice_reference",
+            row,
+            &mut row_errors,
+        )
+        .map(|value| collapse_whitespace(&value));
 
         if row_errors.is_empty() {
             if let (Some(supplier_name), Some(payment_date), Some(amount), Some(currency)) =
@@ -346,11 +380,16 @@ fn header_index(headers: &StringRecord) -> Result<HashMap<String, usize>, CoreEr
             "CSV must contain a non-empty header row".to_string(),
         ));
     }
-    let mut index = HashMap::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
     for (position, header) in headers.iter().enumerate() {
         let key = normalize_header(header);
-        if !key.is_empty() {
-            index.entry(key).or_insert(position);
+        if key.is_empty() {
+            continue;
+        }
+        if let Some(previous) = index.insert(key, position) {
+            return Err(CoreError::InvalidMapping(format!(
+                "CSV header '{header}' duplicates an earlier column after normalisation (columns {previous} and {position})"
+            )));
         }
     }
     Ok(index)
@@ -431,16 +470,47 @@ fn required_text(
         });
         None
     } else {
-        Some(value.to_string())
+        validate_text(value, field, row, errors)
     }
 }
 
-fn optional_text(record: &StringRecord, index: Option<usize>) -> Option<String> {
-    index
+fn optional_text(
+    record: &StringRecord,
+    index: Option<usize>,
+    field: &str,
+    row: usize,
+    errors: &mut Vec<CsvRowError>,
+) -> Option<String> {
+    let value = index
         .and_then(|position| record.get(position))
         .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string)
+        .filter(|value| !value.is_empty())?;
+    validate_text(value, field, row, errors)
+}
+
+fn validate_text(
+    value: &str,
+    field: &str,
+    row: usize,
+    errors: &mut Vec<CsvRowError>,
+) -> Option<String> {
+    if value.contains('\0') {
+        errors.push(CsvRowError {
+            row,
+            field: Some(field.to_string()),
+            message: format!("{field} must not contain NUL characters"),
+        });
+        return None;
+    }
+    if value.chars().count() > MAX_TEXT_CHARS {
+        errors.push(CsvRowError {
+            row,
+            field: Some(field.to_string()),
+            message: format!("{field} must be {MAX_TEXT_CHARS} characters or fewer"),
+        });
+        return None;
+    }
+    Some(value.to_string())
 }
 
 fn parse_date_field(
@@ -501,15 +571,13 @@ fn parse_amount_field(
 }
 
 fn parse_amount(value: &str) -> Result<Decimal, String> {
-    let cleaned: String = value
-        .chars()
-        .filter(|ch| !ch.is_whitespace() && *ch != ',')
-        .collect();
-    let cleaned = cleaned.trim_start_matches(['£', '$', '€', '+']);
-    if cleaned.is_empty() {
+    let candidate = value.trim().trim_start_matches(['£', '$', '€', '+']).trim();
+    if candidate.is_empty() {
         return Err("amount is empty".to_string());
     }
-    let amount = Decimal::from_str(cleaned)
+
+    let normalized_text = normalize_amount_text(candidate)?;
+    let amount = Decimal::from_str(&normalized_text)
         .map_err(|_| format!("amount '{value}' is not a valid decimal number"))?;
     let normalized = amount.normalize();
     if normalized.scale() > 2 {
@@ -518,7 +586,67 @@ fn parse_amount(value: &str) -> Result<Decimal, String> {
     if amount <= Decimal::ZERO {
         return Err(format!("amount '{value}' must be greater than zero"));
     }
+    if amount > max_amount() {
+        return Err(format!(
+            "amount '{value}' exceeds the maximum supported amount"
+        ));
+    }
     Ok(normalized)
+}
+
+fn normalize_amount_text(value: &str) -> Result<String, String> {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => {
+            if fraction.contains('.') {
+                return Err(format!("amount '{value}' is not a valid decimal number"));
+            }
+            (whole, Some(fraction))
+        }
+        None => (value, None),
+    };
+
+    if whole.is_empty() {
+        return Err(format!("amount '{value}' is not a valid decimal number"));
+    }
+
+    let whole_digits = if whole.contains(',') {
+        let groups: Vec<&str> = whole.split(',').collect();
+        if groups.len() < 2
+            || groups[0].is_empty()
+            || groups[0].len() > 3
+            || !groups
+                .iter()
+                .all(|group| !group.is_empty() && group.chars().all(|c| c.is_ascii_digit()))
+            || groups[1..].iter().any(|group| group.len() != 3)
+        {
+            return Err(format!(
+                "amount '{value}' has invalid thousands separators; use 1,234.56"
+            ));
+        }
+        groups.concat()
+    } else {
+        if !whole.chars().all(|c| c.is_ascii_digit()) {
+            return Err(format!("amount '{value}' is not a valid decimal number"));
+        }
+        whole.to_string()
+    };
+
+    if let Some(fraction) = fraction {
+        if fraction.is_empty() {
+            return Err(format!("amount '{value}' is not a valid decimal number"));
+        }
+        if !fraction.chars().all(|c| c.is_ascii_digit()) {
+            return Err(format!("amount '{value}' is not a valid decimal number"));
+        }
+        if fraction.len() > 2 {
+            return Err(format!("amount '{value}' has more than two decimal places"));
+        }
+    }
+
+    Ok(match fraction {
+        Some(fraction) => format!("{whole_digits}.{fraction}"),
+        None => whole_digits,
+    })
 }
 
 fn parse_currency_field(

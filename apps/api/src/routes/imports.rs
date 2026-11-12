@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use axum::{
-    extract::{Multipart, State},
+    extract::{multipart::MultipartRejection, Multipart, State},
     http::StatusCode,
     Json,
 };
@@ -47,8 +47,13 @@ impl ImportKind {
 )]
 pub async fn create_import(
     State(state): State<AppState>,
-    mut multipart: Multipart,
+    multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<ImportResponse>), AppError> {
+    let mut multipart = multipart.map_err(|_| {
+        AppError::InvalidRequest(
+            "A valid multipart/form-data upload with kind and file fields is required.".to_string(),
+        )
+    })?;
     let mut kind: Option<String> = None;
     let mut file: Option<(String, Vec<u8>)> = None;
     let mut mapping: Option<ColumnMapping> = None;

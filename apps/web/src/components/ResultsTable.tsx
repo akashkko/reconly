@@ -17,7 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { formatDate, formatMoney, statusLabel } from '@/lib/format';
+import { formatDate, formatMoney, isZeroDecimal, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   RECONCILIATION_STATUSES,
@@ -57,7 +57,8 @@ function PaymentValue({ result }: { result: ReconciliationResult }) {
     return <span className="text-muted-foreground">—</span>;
   }
   const variance = result.criteria.amount_variance;
-  const hasVariance = variance !== null && Number(variance) !== 0;
+  const hasVariance =
+    result.criteria.currency_matched && variance !== null && !isZeroDecimal(variance);
 
   return (
     <div>

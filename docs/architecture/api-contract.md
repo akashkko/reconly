@@ -168,6 +168,94 @@ attachment named `reconciliation-{id}.csv`. Columns:
 
 Spreadsheet formula injection is neutralised in every cell.
 
+## Analytics
+
+`GET /api/v1/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD&currency=MYR`
+
+Aggregated, read-only reporting for the Home dashboard. `from` defaults to 90
+days ago and `to` defaults to today; the maximum range is 365 days. `currency`
+defaults to `MYR` and must be one of the supported currencies.
+
+All monetary values are strings in the selected currency. Counts are findings
+from persisted reconciliation results. No FX conversion or cross-currency sum is
+performed.
+
+```json
+{
+  "from": "2026-08-15",
+  "to": "2026-11-12",
+  "currency": "MYR",
+  "currencies": ["MYR", "USD", "EUR", "INR", "GBP"],
+  "totals": {
+    "runs": 1,
+    "matched": 3,
+    "exceptions": 8,
+    "review_required": 8
+  },
+  "matched_value": {
+    "currency": "MYR",
+    "total": "8490.50",
+    "series": [{ "bucket": "2026-11-12", "value": "8490.50" }]
+  },
+  "activity": [{ "bucket": "2026-11-12", "matched": 3, "exceptions": 8 }],
+  "status_breakdown": [
+    { "status": "matched", "count": 3 },
+    { "status": "amount_discrepancy", "count": 1 }
+  ],
+  "discrepancy_breakdown": [{ "status": "amount_discrepancy", "count": 1 }],
+  "outstanding_exposure": [{ "status": "amount_discrepancy", "amount": "25.00" }],
+  "monthly_performance": [{ "month": "2026-11-01", "matched": 3, "exceptions": 8 }],
+  "sufficient_history": false
+}
+```
+
+- `matched_value.series` is one point per run day with a matched value in the
+  selected currency; days without activity are omitted.
+- `activity` and `monthly_performance` are sparse buckets. No zero-filled
+  trend is fabricated.
+- `outstanding_exposure` amounts are defined as: amount discrepancy = absolute
+  variance; missing payment / duplicate invoice / supplier mismatch / currency
+  mismatch / date discrepancy = invoice amount; unmatched payment / duplicate
+  payment = payment amount; ambiguous match = payment amount, otherwise invoice
+  amount. Only rows in the selected currency are included.
+- `sufficient_history` is false until at least two months contain activity.
+
+## Findings
+
+`GET /api/v1/findings?status=&group=&currency=&from=&to=&limit=&offset=`
+
+Cross-run finding list used by chart click-throughs. `group` is `matched` or
+`exception`; `status` is one of the ten status strings. `limit` defaults to 50
+and is capped at 200. Dates filter reconciliation run time. Only the selected
+currency is returned.
+
+```json
+{
+  "items": [
+    {
+      "reconciliation_id": "uuid",
+      "created_at": "2026-11-12T10:00:00Z",
+      "status": "missing_payment",
+      "currency": "MYR",
+      "invoice_number": "INV-1008",
+      "payment_reference": null,
+      "supplier_name": "Zeta Utilities Sdn Bhd",
+      "invoice_amount": "410.25",
+      "payment_amount": null,
+      "variance": null,
+      "explanation": "No matching payment was found...",
+      "review_required": true
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "from": "2026-08-15",
+  "to": "2026-11-12",
+  "currency": "MYR"
+}
+```
+
 ## Frontend integration notes
 
 - Dev server proxies `/api` to `http://localhost:8080`.

@@ -42,7 +42,11 @@ export function CriteriaChips({ criteria }: { criteria: MatchCriteria }) {
   const dateDetail =
     days === null ? 'No date' : `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`;
   const amountDetail =
-    criteria.amount_variance === null ? undefined : `Variance ${criteria.amount_variance}`;
+    criteria.amount_variance === null
+      ? undefined
+      : criteria.currency_matched
+        ? `Variance ${criteria.amount_variance}`
+        : 'Not comparable across currencies';
 
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">

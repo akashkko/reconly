@@ -6,12 +6,6 @@
 | Last updated | 2026-11-12 |
 | Related | [Architecture](../architecture/architecture.md) · [CI/testing](../testing/testing-strategy.md) · [Roadmap](../planning/roadmap.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
-> **Implementation status.** The core engine and database migration exist. The
-> API and web applications are being built in Phases 2–3. Docker Compose and CI
-> artefacts are not yet in the tree and are finalised across Phases 0–4.
-> Commands below describe the target repository layout defined in `AGENTS.md`;
-> treat a step as available only when its component exists in the tree.
-
 ## 1. Environments
 
 | Environment | Purpose | Frontend | API | Database |
@@ -105,10 +99,9 @@ volumes:
 
 ### 4.2 Apply migrations
 
-```powershell
-$env:DATABASE_URL = "postgres://reconly:reconly@localhost:5433/reconly"
-sqlx migrate run
-```
+The API embeds `migrations/` with `sqlx::migrate!` and applies pending migrations
+at startup. Starting the API is the migration step. `sqlx-cli` is optional and
+is not installed in the runtime image.
 
 Migrations are append-only. Create new files with
 `sqlx migrate add <description>`; never edit an applied migration.
@@ -140,16 +133,14 @@ npm --prefix apps/web run dev
 The Vite dev server proxies `/api` to `http://localhost:8080`. Open the printed
 local URL (normally `http://localhost:5173`).
 
-### 4.5 Run the full local stack (target)
-
-When the API image exists:
+### 4.5 Run the full local stack
 
 ```powershell
 docker compose up --build
 ```
 
-This starts PostgreSQL and the API; run the web app separately or add a web
-service once its Dockerfile is defined.
+This starts PostgreSQL, the API and the nginx frontend. Open
+`http://localhost:3000`; the API is at `http://localhost:8080`.
 
 ## 5. Database migrations
 
@@ -157,42 +148,36 @@ service once its Dockerfile is defined.
 | --- | --- |
 | Naming | `NNNN_description.sql` sequential (next `0002_...`) |
 | Applied files | Immutable |
-| Execution | Release/pre-deploy step, before the new API revision receives traffic |
-| Failure | Abort the release; do not start the new revision on a partially migrated schema |
+| Execution | Embedded SQLx migrations run when the API starts. Keep one API replica during a release migration. |
+| Failure | The API exits; do not promote that revision. Restore the previous image. |
 | Backwards compatibility | Required for at least one deploy cycle (expand/contract) |
 | Destructive changes | Require backup and explicit approval |
 
-Railway release command:
-
-```text
-sqlx migrate run
-```
-
-Run it with the service's `DATABASE_URL`. If the platform does not support a
-release command, run the same command as a one-off job before promoting the
-deployment.
+The runtime image does not include `sqlx-cli`. Do not use `sqlx migrate run` as
+a Railway release command. If a separate migration job is preferred, build a
+dedicated image containing `sqlx-cli` and a DDL-capable role; do not mix both
+models.
 
 ## 6. Backend deployment — Railway
 
 1. Create a Railway project and add a **PostgreSQL 16** database.
 2. Add an API service from the GitHub repository.
-3. Configure the build to use the API container image
-   (`apps/api/Dockerfile` when present). The image must:
-   - build the workspace in release mode,
-   - run as a non-root user,
-   - read configuration only from environment variables,
-   - expose the platform-provided port.
+3. Configure the build to use the repository root `Dockerfile`. The image
+   builds the workspace in release mode, runs as non-root, reads configuration
+   from environment variables and exposes `PORT`.
 4. Set environment variables:
    - `DATABASE_URL` — reference the Railway PostgreSQL service variable,
-   - `CORS_ALLOWED_ORIGINS` — the exact Vercel production domain (and previews
-     only if intentionally supported),
+   - `CORS_ALLOWED_ORIGINS` — comma-separated exact Vercel origins; never `*`,
    - `RUST_LOG=info`.
-5. Set the health check path to `/health` with a short interval (for example
-   30 seconds) and a 5-second timeout.
-6. Enable public networking and note the HTTPS API URL.
-7. Run migrations before promoting the first and each subsequent release.
-8. Deploy and verify `GET /health` and one import/reconcile/export cycle with
-   sample data.
+5. Set the health check path to `/ready` (database-aware readiness); `/health`
+   is liveness only.
+6. **Access control warning:** the MVP has no authentication. Enable public
+   networking only behind an authenticating edge proxy/VPN and with synthetic
+   data, or keep the service private. CORS is not access control.
+7. Migrations run automatically at API startup. Deploy one replica for the
+   release and watch startup logs for migration failure.
+8. Deploy and verify `/ready`, the Home analytics endpoint, and one
+   import → reconcile → review → export cycle with sample data.
 
 Notes:
 
@@ -263,24 +248,36 @@ checks are the operational baseline.
 
 - Enable the hosting platform's automated backups/snapshots where the plan
   allows.
-- Before any destructive or large migration, take a manual backup:
+- Take a versioned backup with the committed script:
 
-```powershell
-pg_dump $env:DATABASE_URL -Fc -f "reconly-$(Get-Date -Format yyyyMMdd-HHmm).dump"
+```bash
+DATABASE_URL="postgres://..." bash scripts/backup-db.sh
 ```
 
-- Restore into an empty database:
+- Restore only into an **isolated** database through the guard:
 
-```powershell
-pg_restore --clean --if-exists --no-owner -d $env:DATABASE_URL "reconly-YYYYMMDD-HHmm.dump"
+```bash
+RESTORE_DATABASE_URL="postgres://.../reconly_restore" \
+  bash scripts/restore-db.sh reconly-YYYYMMDDTHHMMSSZ.dump
 ```
 
-- Test a restore at least once before release; an untested backup is not a
-  recovery plan.
+`restore-db.sh` refuses to run when `RESTORE_DATABASE_URL` equals
+`DATABASE_URL`. Do not use `--clean` against the live production database.
+
+- A local restore drill is committed and has been executed against the Compose
+  database:
+
+```bash
+bash scripts/restore-drill.sh
+```
+
+It dumps, restores into `reconly_restore_drill`, compares row counts for all
+five tables, and drops the drill database. A hosted restore drill is still
+required before tagging the release.
 - Store backups outside the repository and restrict access. Backups contain
   confidential financial records.
 - Suggested cadence for the MVP: daily platform snapshot plus a manual backup
-  before releases.
+  before releases. Define RPO/RTO with the hosting provider.
 
 ## 12. Security checklist
 
@@ -296,10 +293,10 @@ pg_restore --clean --if-exists --no-owner -d $env:DATABASE_URL "reconly-YYYYMMDD
 - [ ] Logs contain no supplier names, references, amounts or file contents.
 - [ ] CSV export escapes `=`, `+`, `-`, `@`, tab and carriage return prefixes.
 - [ ] Database credentials least-privilege and rotated if exposed.
-- [ ] The single-user, no-auth limitation is understood and the deployment is
-      not exposed as a public multi-tenant service.
+- [ ] The single-user, no-auth limitation is understood; public deployment is
+      behind an authenticating edge proxy/VPN and uses synthetic data.
 - [ ] Dependencies reviewed and updated; CI gates enforced before merge.
-- [ ] Backups enabled and restore tested.
+- [x] Local backup/restore drill passed; hosted restore still required.
 
 ## 13. Free-tier limitations
 

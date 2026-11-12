@@ -10,6 +10,23 @@ semantic versioning.
 
 ### Added
 
+- Home analytics backed by persisted reconciliation data: matched-value and
+  activity trends, exception treemap, monthly performance, date-range and
+  per-currency filters, and click-through to filtered findings.
+- New `GET /api/v1/analytics` and `GET /api/v1/findings` endpoints with
+  currency-isolated aggregation and sparse time buckets.
+- Official Reconly logo in the sidebar, mobile header and favicon; Home tab
+  replaces the Overview label while retaining overview functionality.
+- Light sidebar rail with blue active states, Findings navigation and a
+  prominent gradient promotional card; deep-blue #08149c accent replaces the
+  previous green treatment.
+- Time-based Home greeting and refreshed overview copy; workspace label removed
+  from the header.
+- Playwright critical-path E2E for upload, mapping, reconciliation, currency
+  filtering, review, findings drill-down and CSV export, wired into CI.
+- Database-aware `/ready` endpoint, graceful shutdown, API/web container
+  healthchecks, non-root nginx runtime and loopback-only Compose database port.
+- Versioned backup/restore scripts and a real PostgreSQL restore drill.
 - Rust reconciliation workspace with `reconciliation-core` and an Axum API.
 - Deterministic matching by invoice reference, supplier, currency, amount
   tolerance and date window.
@@ -31,13 +48,16 @@ semantic versioning.
 
 ### Security
 
-- Upload limits, parameterised SQL, CSV formula-injection escaping, restricted
-  CORS and non-root Docker runtime.
+- Upload limits, parameterised SQL, CSV formula-injection escaping, validated
+  multi-origin CORS and non-root API/web Docker runtimes.
+- Strict amount grammar, `NUMERIC(18,2)` magnitude caps, NUL/control text
+  rejection and checked decimal aggregation.
 - No authentication or multi-tenancy in the MVP; documented as a deployment
-  limitation.
+  limitation. Public deployment requires an authenticating edge layer.
 
 ### Known limitations
 
 - No authentication, FX conversion, bank/ERP integrations, OCR, payment
   execution or LLM features.
-- Automated browser E2E tests are not yet committed.
+- Railway/Vercel deployment and hosted backup restore are documented but not
+  executed from this environment.

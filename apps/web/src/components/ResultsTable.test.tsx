@@ -74,6 +74,41 @@ const discrepancyResult: ReconciliationResult = {
   review_required: true,
 };
 
+const crossCurrencyResult: ReconciliationResult = {
+  status: 'currency_mismatch',
+  invoice: {
+    invoice_number: 'INV-USD-1',
+    supplier_name: 'Acme Ltd',
+    invoice_date: '2026-02-01',
+    due_date: null,
+    amount: '100.00',
+    currency: 'USD',
+    purchase_order: null,
+    source_row: 4,
+  },
+  payment: {
+    payment_reference: 'PAY-MYR-1',
+    supplier_name: 'Acme Ltd',
+    payment_date: '2026-02-02',
+    amount: '400.00',
+    currency: 'MYR',
+    invoice_reference: 'INV-USD-1',
+    source_row: 4,
+  },
+  criteria: {
+    invoice_reference_matched: true,
+    supplier_matched: true,
+    amount_matched: false,
+    currency_matched: false,
+    date_within_window: true,
+    date_difference_days: 1,
+    amount_variance: '300.00',
+    possible_match_count: 1,
+  },
+  explanation: 'Invoice INV-USD-1 is in USD but payment PAY-MYR-1 is in MYR.',
+  review_required: true,
+};
+
 describe('ResultsTable', () => {
   it('renders result rows with readable statuses', () => {
     render(<ResultsTable results={[matchedResult, discrepancyResult]} />);
@@ -130,5 +165,17 @@ describe('ResultsTable', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Variance 25.00')).toBeInTheDocument();
     expect(screen.getAllByText('Beta Supplies', { selector: 'dd' })).toHaveLength(2);
+  });
+
+  it('does not present cross-currency variance as a single-currency delta', async () => {
+    const user = userEvent.setup();
+    render(<ResultsTable results={[crossCurrencyResult]} />);
+
+    expect(screen.queryByText(/Δ/)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Show explanation for INV-USD-1' }),
+    );
+    expect(screen.getByText('Not comparable across currencies')).toBeInTheDocument();
+    expect(screen.queryByText('Variance 300.00')).not.toBeInTheDocument();
   });
 });

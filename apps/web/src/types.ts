@@ -153,3 +153,99 @@ export interface ApiError {
     details?: ApiErrorDetails;
   };
 }
+
+export interface AnalyticsTotals {
+  runs: number;
+  matched: number;
+  exceptions: number;
+  review_required: number;
+}
+
+export interface AnalyticsValuePoint {
+  bucket: string;
+  value: string;
+}
+
+export interface AnalyticsMatchedValue {
+  currency: string;
+  total: string;
+  series: AnalyticsValuePoint[];
+}
+
+export interface AnalyticsActivityPoint {
+  bucket: string;
+  matched: number;
+  exceptions: number;
+}
+
+export interface AnalyticsStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface AnalyticsExposurePoint {
+  status: string;
+  amount: string;
+}
+
+export interface AnalyticsMonthlyPoint {
+  month: string;
+  matched: number;
+  exceptions: number;
+}
+
+export interface AnalyticsResponse {
+  from: string;
+  to: string;
+  currency: string;
+  currencies: string[];
+  totals: AnalyticsTotals;
+  matched_value: AnalyticsMatchedValue;
+  activity: AnalyticsActivityPoint[];
+  status_breakdown: AnalyticsStatusCount[];
+  discrepancy_breakdown: AnalyticsStatusCount[];
+  outstanding_exposure: AnalyticsExposurePoint[];
+  monthly_performance: AnalyticsMonthlyPoint[];
+  sufficient_history: boolean;
+}
+
+export interface FindingItem {
+  reconciliation_id: string;
+  created_at: string;
+  status: ReconciliationStatus;
+  currency: string;
+  invoice_number: string | null;
+  payment_reference: string | null;
+  supplier_name: string | null;
+  invoice_amount: string | null;
+  payment_amount: string | null;
+  variance: string | null;
+  explanation: string;
+  review_required: boolean;
+}
+
+export interface FindingsResponse {
+  items: FindingItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  from: string;
+  to: string;
+  currency: string;
+}
+
+export interface AnalyticsQuery {
+  from: string;
+  to: string;
+  currency: string;
+}
+
+export interface FindingsQuery {
+  status?: string;
+  group?: 'matched' | 'exception';
+  currency?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}

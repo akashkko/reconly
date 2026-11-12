@@ -197,3 +197,186 @@ fn rejects_invalid_currency() {
     assert_eq!(result.errors.len(), 1);
     assert_eq!(result.errors[0].field.as_deref(), Some("currency"));
 }
+
+#[test]
+fn rejects_currency_codes_outside_the_supported_set() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,2026-01-01,10.00,ABC\n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.records.len(), 0);
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].field.as_deref(), Some("currency"));
+}
+
+#[test]
+fn rejects_ambiguous_comma_and_space_amounts() {
+    for amount in ["1,50", "1 200,50", "1,2,3", "12,34"] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,\"{amount}\",MYR\n"
+        );
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+        assert_eq!(result.records.len(), 0, "amount {amount} must not parse");
+        assert_eq!(result.errors.len(), 1, "amount {amount} error");
+        assert_eq!(result.errors[0].field.as_deref(), Some("amount"));
+    }
+}
+
+#[test]
+fn accepts_valid_thousands_grouping() {
+    for (input, expected) in [
+        ("1,234.56", "1234.56"),
+        ("1,234", "1234"),
+        ("999,999.99", "999999.99"),
+    ] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,\"{input}\",MYR\n"
+        );
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+        assert_eq!(
+            result.errors,
+            Vec::<reconciliation_core::csv_import::CsvRowError>::new()
+        );
+        assert_eq!(result.records.len(), 1);
+        assert_eq!(result.records[0].amount, d(expected));
+    }
+}
+
+#[test]
+fn enforces_the_database_amount_ceiling() {
+    let max = "9999999999999999.99";
+    let above = "10000000000000000.00";
+
+    let accepted = parse_invoices_csv(
+        Cursor::new(format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,{max},MYR\n"
+        )),
+        &options(),
+    )
+    .expect("csv parses");
+    assert_eq!(accepted.errors.len(), 0);
+    assert_eq!(accepted.records.len(), 1);
+
+    let rejected = parse_invoices_csv(
+        Cursor::new(format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,{above},MYR\n"
+        )),
+        &options(),
+    )
+    .expect("csv parses");
+    assert_eq!(rejected.records.len(), 0);
+    assert_eq!(rejected.errors[0].field.as_deref(), Some("amount"));
+}
+
+#[test]
+fn rejects_nul_text_values() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme\u{0000}Ltd,2026-01-01,10.00,MYR\n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.records.len(), 0);
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].field.as_deref(), Some("supplier_name"));
+}
+
+#[test]
+fn rejects_conflicts_between_required_and_optional_mappings() {
+    let csv = concat!(
+        "Vendor,Date,Amount,CCY\n",
+        "Acme Ltd,2026-01-01,10.00,MYR\n"
+    );
+    let mapping = ColumnMapping {
+        invoice_number: Some("Vendor".into()),
+        supplier_name: Some("Vendor".into()),
+        invoice_date: Some("Date".into()),
+        amount: Some("Amount".into()),
+        currency: Some("CCY".into()),
+        ..ColumnMapping::default()
+    };
+    let options = CsvImportOptions {
+        mapping,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options).expect_err("mapping must fail");
+    assert!(matches!(error, CoreError::InvalidMapping(_)));
+}
+
+#[test]
+fn rejects_conflicts_between_invoice_optional_mappings() {
+    let csv = concat!(
+        "Invoice,Vendor,Date,Amount,CCY\n",
+        "INV-1,Acme Ltd,2026-01-01,10.00,MYR\n"
+    );
+    let mapping = ColumnMapping {
+        invoice_number: Some("Invoice".into()),
+        supplier_name: Some("Vendor".into()),
+        invoice_date: Some("Date".into()),
+        amount: Some("Amount".into()),
+        due_date: Some("Amount".into()),
+        currency: Some("CCY".into()),
+        ..ColumnMapping::default()
+    };
+    let options = CsvImportOptions {
+        mapping,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options).expect_err("mapping must fail");
+    assert!(matches!(error, CoreError::InvalidMapping(_)));
+}
+
+#[test]
+fn rejects_conflicts_between_optional_mappings() {
+    let csv = concat!(
+        "Vendor,Date,Amount,CCY\n",
+        "Acme Ltd,2026-01-01,10.00,MYR\n"
+    );
+    let mapping = ColumnMapping {
+        supplier_name: Some("Vendor".into()),
+        payment_reference: Some("Vendor".into()),
+        payment_date: Some("Date".into()),
+        amount: Some("Amount".into()),
+        currency: Some("CCY".into()),
+        ..ColumnMapping::default()
+    };
+    let options = CsvImportOptions {
+        mapping,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_payments_csv(Cursor::new(csv), &options).expect_err("mapping must fail");
+    assert!(matches!(error, CoreError::InvalidMapping(_)));
+}
+
+#[test]
+fn rejects_duplicate_normalized_headers() {
+    let csv = "invoice_number,supplier_name,invoice_date,amount,currency,Amount\nINV-001,Acme Ltd,2026-01-01,10.00,MYR,11.00\n";
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options()).expect_err("headers must fail");
+    assert!(matches!(error, CoreError::InvalidMapping(_)));
+}
+
+#[test]
+fn applies_a_hard_row_cap_even_when_options_allow_more() {
+    let mut csv = String::from("invoice_number,supplier_name,invoice_date,amount,currency\n");
+    for index in 0..10_001 {
+        csv.push_str(&format!("INV-{index},Acme Ltd,2026-01-01,10.00,MYR\n"));
+    }
+    let options = CsvImportOptions {
+        max_rows: 20_000,
+        ..CsvImportOptions::default()
+    };
+
+    let error = parse_invoices_csv(Cursor::new(csv), &options).expect_err("hard cap must fail");
+    match error {
+        CoreError::TooManyRows { limit } => assert_eq!(limit, 10_000),
+        other => panic!("unexpected error: {other:?}"),
+    }
+}

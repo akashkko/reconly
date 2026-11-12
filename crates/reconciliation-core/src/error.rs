@@ -10,6 +10,12 @@ pub enum CoreError {
     #[error("invalid reconciliation configuration: {0}")]
     InvalidConfig(String),
 
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+
+    #[error("numeric value exceeds the supported range")]
+    NumericOverflow,
+
     #[error("invalid column mapping: {0}")]
     InvalidMapping(String),
 
