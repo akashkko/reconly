@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/table';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { formatDate, formatMoney, isZeroDecimal, statusLabel } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import {
   RECONCILIATION_STATUSES,
@@ -103,27 +104,28 @@ function RecordDetail({ title, rows, emptyLabel }: RecordDetailProps) {
 }
 
 function ResultDetails({ result }: { result: ReconciliationResult }) {
+  const { t } = useLanguage();
   const invoiceRows: ReadonlyArray<readonly [string, string]> = result.invoice
     ? [
-        ['Supplier', result.invoice.supplier_name],
-        ['Invoice date', formatDate(result.invoice.invoice_date)],
-        ['Due date', formatDate(result.invoice.due_date)],
-        ['Amount', formatMoney(result.invoice.amount, result.invoice.currency)],
-        ['Currency', result.invoice.currency],
-        ['Purchase order', result.invoice.purchase_order ?? '—'],
-        ['Source row', String(result.invoice.source_row)],
+        [t('Supplier'), result.invoice.supplier_name],
+        [t('Invoice date'), formatDate(result.invoice.invoice_date)],
+        [t('Due date'), formatDate(result.invoice.due_date)],
+        [t('Amount'), formatMoney(result.invoice.amount, result.invoice.currency)],
+        [t('Currency'), result.invoice.currency],
+        [t('Purchase order'), result.invoice.purchase_order ?? '—'],
+        [t('Source row'), String(result.invoice.source_row)],
       ]
     : [];
 
   const paymentRows: ReadonlyArray<readonly [string, string]> = result.payment
     ? [
-        ['Supplier', result.payment.supplier_name],
-        ['Payment date', formatDate(result.payment.payment_date)],
-        ['Amount', formatMoney(result.payment.amount, result.payment.currency)],
-        ['Currency', result.payment.currency],
-        ['Payment reference', result.payment.payment_reference ?? '—'],
-        ['Invoice reference', result.payment.invoice_reference ?? '—'],
-        ['Source row', String(result.payment.source_row)],
+        [t('Supplier'), result.payment.supplier_name],
+        [t('Payment date'), formatDate(result.payment.payment_date)],
+        [t('Amount'), formatMoney(result.payment.amount, result.payment.currency)],
+        [t('Currency'), result.payment.currency],
+        [t('Payment reference'), result.payment.payment_reference ?? '—'],
+        [t('Invoice reference'), result.payment.invoice_reference ?? '—'],
+        [t('Source row'), String(result.payment.source_row)],
       ]
     : [];
 
@@ -131,7 +133,7 @@ function ResultDetails({ result }: { result: ReconciliationResult }) {
     <div className="space-y-5">
       <div>
         <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          Explanation
+          {t('Explanation')}
         </p>
         <p className="mt-1.5 max-w-3xl text-[13px] leading-relaxed text-foreground">
           {result.explanation}
@@ -140,7 +142,7 @@ function ResultDetails({ result }: { result: ReconciliationResult }) {
 
       <div>
         <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          Matching criteria
+          {t('Matching criteria')}
         </p>
         <div className="mt-2">
           <CriteriaChips criteria={result.criteria} />
@@ -149,14 +151,14 @@ function ResultDetails({ result }: { result: ReconciliationResult }) {
 
       <div className="grid gap-6 border-t border-border pt-4 sm:grid-cols-2">
         <RecordDetail
-          title="Invoice record"
+          title={t('Invoice record')}
           rows={invoiceRows}
-          emptyLabel="No invoice was matched to this finding."
+          emptyLabel={t('No invoice was matched to this finding.')}
         />
         <RecordDetail
-          title="Payment record"
+          title={t('Payment record')}
           rows={paymentRows}
-          emptyLabel="No payment was matched to this finding."
+          emptyLabel={t('No payment was matched to this finding.')}
         />
       </div>
     </div>
@@ -164,6 +166,7 @@ function ResultDetails({ result }: { result: ReconciliationResult }) {
 }
 
 export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
+  const { t } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<ReconciliationStatus | 'all'>('all');
   const [query, setQuery] = useState('');
   const [reviewOnly, setReviewOnly] = useState(false);
@@ -217,8 +220,10 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
     return (
       <EmptyState
         icon={FileSearch}
-        title="No findings recorded"
-        description="This reconciliation returned no results. Upload both CSV files and run the reconciliation again."
+        title={t('No findings recorded')}
+        description={t(
+          'This reconciliation returned no results. Upload both CSV files and run the reconciliation again.',
+        )}
       />
     );
   }
@@ -227,15 +232,18 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
         <div>
-          <h2 className="text-[15px] font-semibold tracking-tight">Findings</h2>
+          <h2 className="text-[15px] font-semibold tracking-tight">{t('Findings')}</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Showing {filtered.length} of {results.length} findings
+            {t('Showing {shown} of {total} findings', {
+              shown: filtered.length,
+              total: results.length,
+            })}
           </p>
         </div>
         {filtersActive ? (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-            Clear filters
+            {t('Clear filters')}
           </Button>
         ) : null}
       </div>
@@ -247,20 +255,20 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <Label htmlFor={searchId} className="sr-only">
-            Search results
+            {t('Search results')}
           </Label>
           <Input
             id={searchId}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search invoice, supplier or payment reference"
+            placeholder={t('Search invoice, supplier or payment reference')}
             className="pl-9"
           />
         </div>
 
         <div>
           <Label htmlFor={statusId} className="sr-only">
-            Filter by status
+            {t('Filter by status')}
           </Label>
           <Select
             id={statusId}
@@ -272,7 +280,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
               }
             }}
           >
-            <option value="all">All statuses</option>
+            <option value="all">{t('All statuses')}</option>
             {RECONCILIATION_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {statusLabel(status)}
@@ -287,25 +295,25 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
           onClick={() => setReviewOnly((previous) => !previous)}
           className={cn(reviewOnly && 'border-warning/40 bg-warning/5 text-warning')}
         >
-          Review only
+          {t('Review only')}
         </Button>
       </div>
 
       {filtered.length === 0 ? (
         <div className="px-5 py-10 text-center">
-          <p className="text-[13px] font-medium">No findings match these filters</p>
+          <p className="text-[13px] font-medium">{t('No findings match these filters')}</p>
           <p className="mt-1 text-[12px] text-muted-foreground">
-            Try a different status or search term.
+            {t('Try a different status or search term.')}
           </p>
           <Button variant="outline" size="sm" className="mt-4" onClick={clearFilters}>
-            Clear filters
+            {t('Clear filters')}
           </Button>
         </div>
       ) : isCompact ? (
         <div className="divide-y divide-border">
           {filtered.map(({ result, index }) => {
             const isExpanded = expanded.has(index);
-            const invoiceLabel = result.invoice?.invoice_number ?? 'Unknown invoice';
+            const invoiceLabel = result.invoice?.invoice_number ?? t('Unknown invoice');
 
             return (
               <div
@@ -315,7 +323,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <StatusBadge status={result.status} />
                   {result.review_required ? (
-                    <span className="text-[11px] font-medium text-warning">Review needed</span>
+                    <span className="text-[11px] font-medium text-warning">{t('Review needed')}</span>
                   ) : (
                     <span className="text-[11px] text-muted-foreground">—</span>
                   )}
@@ -330,7 +338,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                       {result.invoice?.invoice_number ?? '—'}
                     </p>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {result.invoice?.supplier_name ?? 'No invoice record'}
+                      {result.invoice?.supplier_name ?? t('No invoice record')}
                     </p>
                   </div>
                   <div className="min-w-0 text-right">
@@ -343,7 +351,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                         '—'}
                     </p>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {result.payment?.supplier_name ?? 'No payment record'}
+                      {result.payment?.supplier_name ?? t('No payment record')}
                     </p>
                   </div>
                 </div>
@@ -372,7 +380,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                     aria-label={`${isExpanded ? 'Hide' : 'Show'} explanation for ${invoiceLabel}`}
                     onClick={() => toggleExpanded(index)}
                   >
-                    {isExpanded ? 'Hide details' : 'Details'}
+                    {isExpanded ? t('Hide details') : t('Details')}
                     <ChevronDown
                       aria-hidden="true"
                       className={cn('h-3.5 w-3.5 transition-transform', isExpanded && 'rotate-180')}
@@ -393,24 +401,24 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
         <Table className="min-w-[960px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-[168px] pl-5">Status</TableHead>
-              <TableHead className="w-[210px]">Invoice</TableHead>
-              <TableHead className="w-[210px]">Payment</TableHead>
-              <TableHead className="text-right">Invoice value</TableHead>
-              <TableHead className="text-right">Payment value</TableHead>
-              <TableHead className="w-[116px]">Review</TableHead>
+              <TableHead className="w-[168px] pl-5">{t('Status')}</TableHead>
+              <TableHead className="w-[210px]">{t('Invoice')}</TableHead>
+              <TableHead className="w-[210px]">{t('Payment')}</TableHead>
+              <TableHead className="text-right">{t('Invoice value')}</TableHead>
+              <TableHead className="text-right">{t('Payment value')}</TableHead>
+              <TableHead className="w-[116px]">{t('Review')}</TableHead>
               <TableHead className="w-12 pr-5">
-                <span className="sr-only">Explanation</span>
+                <span className="sr-only">{t('Explanation')}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map(({ result, index }) => {
               const isExpanded = expanded.has(index);
-              const invoiceLabel = result.invoice?.invoice_number ?? 'Unknown invoice';
+              const invoiceLabel = result.invoice?.invoice_number ?? t('Unknown invoice');
               const toggleLabel = isExpanded
-                ? `Hide explanation for ${invoiceLabel}`
-                : `Show explanation for ${invoiceLabel}`;
+                ? t('Hide explanation for {reference}', { reference: invoiceLabel })
+                : t('Show explanation for {reference}', { reference: invoiceLabel });
 
               return (
                 <Fragment
@@ -425,7 +433,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                         {result.invoice?.invoice_number ?? '—'}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                        {result.invoice?.supplier_name ?? 'No invoice record'}
+                        {result.invoice?.supplier_name ?? t('No invoice record')}
                       </p>
                       {result.invoice ? (
                         <p className="mt-0.5 text-[10px] text-muted-foreground">
@@ -440,7 +448,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                           '—'}
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                        {result.payment?.supplier_name ?? 'No payment record'}
+                        {result.payment?.supplier_name ?? t('No payment record')}
                       </p>
                       {result.payment ? (
                         <p className="mt-0.5 text-[10px] text-muted-foreground">
@@ -456,7 +464,7 @@ export function ResultsTable({ results }: { results: ReconciliationResult[] }) {
                     </TableCell>
                     <TableCell>
                       {result.review_required ? (
-                        <span className="text-[11px] font-medium text-warning">Review needed</span>
+                        <span className="text-[11px] font-medium text-warning">{t('Review needed')}</span>
                       ) : (
                         <span className="text-[11px] text-muted-foreground">—</span>
                       )}

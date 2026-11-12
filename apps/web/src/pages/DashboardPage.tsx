@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Plus, RefreshCw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnalyticsBento } from '@/components/ui/analytics-bento';
 import { CurrencySelect } from '@/components/CurrencySelect';
@@ -22,6 +22,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getAnalytics, listReconciliations } from '@/lib/api';
 import { formatDateTime, formatMoney, statusLabel } from '@/lib/format';
 import { getGreeting } from '@/lib/greeting';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type {
   AnalyticsResponse,
@@ -46,9 +47,9 @@ function rangeFromDays(days: number): { from: string; to: string } {
   return { from: isoDate(from), to: isoDate(to) };
 }
 
-function monthLabel(month: string): string {
+function monthLabel(month: string, language: 'en' | 'ms'): string {
   const date = new Date(`${month}T00:00:00Z`);
-  return new Intl.DateTimeFormat('en-MY', {
+  return new Intl.DateTimeFormat(language === 'ms' ? 'ms-MY' : 'en-MY', {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
@@ -64,19 +65,25 @@ function monthBounds(month: string): { from: string; to: string } {
 }
 
 function RunOutcome({ item }: { item: ReconciliationListItem }) {
+  const { t } = useLanguage();
   const hasReview = item.summary.review_required > 0;
 
   return (
     <div>
       <p className="text-[13px] text-foreground">
-        {item.summary.matched} of {item.summary.invoices_total} invoices matched
+        {t('{matched} of {total} invoices matched', {
+          matched: item.summary.matched,
+          total: item.summary.invoices_total,
+        })}
       </p>
       <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
         <span
           aria-hidden="true"
           className={cn('h-1 w-1 rounded-full', hasReview ? 'bg-warning' : 'bg-success')}
         />
-        {hasReview ? `${item.summary.review_required} need review` : 'No review required'}
+        {hasReview
+          ? t('{count} need review', { count: item.summary.review_required })
+          : t('No review required')}
       </p>
     </div>
   );
@@ -111,6 +118,7 @@ function RecentRuns({
   loading: boolean;
   onRefresh: () => void;
 }) {
+  const { t } = useLanguage();
   const isCompact = useMediaQuery('(max-width: 1199px)');
   const recent = useMemo(
     () =>
@@ -124,14 +132,14 @@ function RecentRuns({
     <Card>
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
-          <h2 className="text-[15px] font-semibold tracking-tight">Recent runs</h2>
+          <h2 className="text-[15px] font-semibold tracking-tight">{t('Recent runs')}</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Latest reconciliations across all currencies
+            {t('Latest reconciliations across all currencies')}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
           <RefreshCw aria-hidden="true" className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          Refresh
+          {t('Refresh')}
         </Button>
       </div>
 
@@ -157,8 +165,10 @@ function RecentRuns({
                 <CurrencyTotals totals={item.summary.matched_by_currency} limit={2} />
               </div>
               <p className="mt-3 text-[11px] text-muted-foreground">
-                Window ±{item.config.date_window_days} days · Tolerance{' '}
-                {item.config.amount_tolerance}
+                {t('Window {days} days - Tolerance {tolerance}', {
+                  days: item.config.date_window_days,
+                  tolerance: item.config.amount_tolerance,
+                })}
               </p>
             </Link>
           ))}
@@ -167,12 +177,12 @@ function RecentRuns({
         <Table className="min-w-[820px]">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-5">Run</TableHead>
-              <TableHead>Settings</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>Matched value</TableHead>
+              <TableHead className="pl-5">{t('Run')}</TableHead>
+              <TableHead>{t('Settings')}</TableHead>
+              <TableHead>{t('Outcome')}</TableHead>
+              <TableHead>{t('Matched value')}</TableHead>
               <TableHead className="w-12 pr-5">
-                <span className="sr-only">Open</span>
+                <span className="sr-only">{t('Open')}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -187,10 +197,10 @@ function RecentRuns({
                 </TableCell>
                 <TableCell>
                   <p className="text-[12px] text-foreground">
-                    Window ±{item.config.date_window_days} days
+                    {t('Window {days} days', { days: item.config.date_window_days }) }
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Tolerance {item.config.amount_tolerance}
+                    {t('Tolerance {tolerance}', { tolerance: item.config.amount_tolerance })}
                   </p>
                 </TableCell>
                 <TableCell>
@@ -203,7 +213,7 @@ function RecentRuns({
                   <Link
                     to={`/reconciliations/${item.id}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                    aria-label={`Open reconciliation ${item.id.slice(0, 8)}`}
+                    aria-label={t('Open reconciliation {id}', { id: item.id.slice(0, 8) })}
                   >
                     <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
                   </Link>
@@ -219,6 +229,7 @@ function RecentRuns({
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { language, t } = useLanguage();
   const [items, setItems] = useState<ReconciliationListItem[] | null>(null);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -246,7 +257,7 @@ export function DashboardPage() {
           setListError(
             reason instanceof Error
               ? reason.message
-              : 'Unable to load reconciliation history right now.',
+              : t('Unable to load reconciliation history right now.'),
           );
         }
       })
@@ -275,7 +286,7 @@ export function DashboardPage() {
           setAnalyticsError(
             reason instanceof Error
               ? reason.message
-              : 'Unable to load reconciliation analytics right now.',
+              : t('Unable to load reconciliation analytics right now.'),
           );
         }
       })
@@ -345,7 +356,7 @@ export function DashboardPage() {
             items: analytics.monthly_performance.map((point) => {
               const bounds = monthBounds(point.month);
               return {
-                label: monthLabel(point.month),
+                label: monthLabel(point.month, language),
                 from: bounds.from,
                 to: bounds.to,
                 matched: point.matched,
@@ -362,37 +373,41 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="space-y-7 pt-6 sm:pt-10">
+    <div className="space-y-7 pt-6 sm:pt-10 xl:space-y-4 xl:pt-2">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[34px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[40px]">
-            {getGreeting()}
+          <h1 className="text-[34px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[40px] xl:text-[31px]">
+            {getGreeting(new Date(), language)}
           </h1>
-          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted-foreground">
-            Here&apos;s your reconciliation overview. Track your matched value, reconciliation
-            activity and exceptions across your supplier payments.
+          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted-foreground xl:mt-2 xl:text-[13px]">
+            {t(
+              "Here's your reconciliation overview. Track your matched value, reconciliation activity and exceptions across your supplier payments.",
+            )}
           </p>
         </div>
-        <Link to="/reconciliations/new" className={buttonVariants()}>
-          New reconciliation
-          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        <Link
+          to="/reconciliations/new"
+          className={cn(buttonVariants(), 'xl:h-8 xl:px-3 xl:text-[12px]')}
+        >
+          {t('New reconciliation')}
+          <Plus aria-hidden="true" className="h-3.5 w-3.5" />
         </Link>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between xl:py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Period
+            {t('Period')}
           </span>
           <Select
-            aria-label="Analytics period"
+            aria-label={t('Analytics period')}
             value={String(rangeDays)}
             onChange={(event) => setRangeDays(Number(event.target.value))}
             className="w-[160px]"
           >
             {RANGE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.label)}
               </option>
             ))}
           </Select>
@@ -402,7 +417,7 @@ export function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Currency
+            {t('Currency')}
           </span>
           <CurrencySelect value={currency} onChange={setCurrency} />
         </div>
@@ -410,7 +425,7 @@ export function DashboardPage() {
 
       {analyticsError ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load analytics</AlertTitle>
+          <AlertTitle>{t('Could not load analytics')}</AlertTitle>
           <AlertDescription>
             <p>{analyticsError}</p>
             <Button
@@ -420,7 +435,7 @@ export function DashboardPage() {
               onClick={() => setRefreshKey((value) => value + 1)}
             >
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -430,15 +445,18 @@ export function DashboardPage() {
 
       {!analyticsLoading && analytics && analytics.totals.runs === 0 ? (
         <EmptyState
-          title="No activity for this view"
-          description={`There are no ${currency} findings between ${from} and ${to}. Adjust the period or currency, or run a reconciliation to build history.`}
+          title={t('No activity for this view')}
+          description={t(
+            'There are no {currency} findings between {from} and {to}. Adjust the period or currency, or run a reconciliation to build history.',
+            { currency, from, to },
+          )}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button variant="outline" onClick={resetFilters}>
-                Reset filters
+                {t('Reset filters')}
               </Button>
               <Link to="/reconciliations/new" className={buttonVariants()}>
-                New reconciliation
+                {t('New reconciliation')}
               </Link>
             </div>
           }
@@ -464,11 +482,13 @@ export function DashboardPage() {
 
       {items && items.length === 0 ? (
         <EmptyState
-          title="No reconciliations yet"
-          description="Upload a supplier invoice CSV and a payment CSV to run your first deterministic match."
+          title={t('No reconciliations yet')}
+          description={t(
+            'Upload a supplier invoice CSV and a payment CSV to run your first deterministic match.',
+          )}
           action={
             <Link to="/reconciliations/new" className={buttonVariants()}>
-              Start a reconciliation
+              {t('Start a reconciliation')}
             </Link>
           }
         />

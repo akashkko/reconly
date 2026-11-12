@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError, addExceptionNote, getException, updateExceptionStatus } from '@/lib/api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { ExceptionStatusBadge } from '@/pages/ExceptionsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import type { ExceptionDetail, ExceptionStatus } from '@/types';
@@ -66,6 +67,7 @@ function Field({ label, value }: { label: string; value: string | null | undefin
 }
 
 export function ExceptionDetailPage() {
+  const { t } = useLanguage();
   const { id } = useParams<{ id: string }>();
   const [detail, setDetail] = useState<ExceptionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,7 +109,7 @@ export function ExceptionDetailPage() {
           setNotFound(true);
           return;
         }
-        setError(reason instanceof Error ? reason.message : 'The exception could not be loaded.');
+        setError(reason instanceof Error ? reason.message : t('The exception could not be loaded.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -116,6 +118,14 @@ export function ExceptionDetailPage() {
       active = false;
     };
   }, [id, refreshKey]);
+
+  const displayStatus = (value: string | null) =>
+    value
+      ? t(
+          { open: 'Open', under_investigation: 'Under investigation', escalated: 'Escalated', resolved: 'Resolved' }[value] ??
+            value,
+        )
+      : null;
 
   const availableTransitions = useMemo(
     () => (detail ? TRANSITIONS[detail.status] : []),
@@ -128,12 +138,12 @@ export function ExceptionDetailPage() {
     return (
       <EmptyState
         icon={ClipboardList}
-        title="Exception not found"
-        description="This exception does not exist, or the reconciliation it belongs to has been removed."
+        title={t('Exception not found')}
+        description={t('This exception does not exist, or the reconciliation it belongs to has been removed.')}
         action={
           <Link to="/exceptions" className={buttonVariants()}>
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Back to inbox
+            {t('Back to inbox')}
           </Link>
         }
       />
@@ -143,17 +153,17 @@ export function ExceptionDetailPage() {
     return (
       <div className="space-y-4">
         <Alert variant="destructive">
-          <AlertTitle>Could not load this exception</AlertTitle>
+          <AlertTitle>{t('Could not load this exception')}</AlertTitle>
           <AlertDescription>
             <p>{error || 'An unexpected error occurred.'}</p>
             <Button variant="outline" size="sm" className="mt-3" onClick={() => setRefreshKey((v) => v + 1)}>
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
         <Link to="/exceptions" className="text-[12px] text-muted-foreground hover:text-foreground">
-          Back to exception inbox
+          {t('Back to exception inbox')}
         </Link>
       </div>
     );
@@ -171,7 +181,7 @@ export function ExceptionDetailPage() {
       setNote('');
       setRefreshKey((v) => v + 1);
     } catch (reason) {
-      setNoteError(reason instanceof Error ? reason.message : 'The note could not be added.');
+      setNoteError(reason instanceof Error ? reason.message : t('The note could not be added.'));
     } finally {
       setNoteBusy(false);
     }
@@ -180,7 +190,7 @@ export function ExceptionDetailPage() {
   async function handleStatus() {
     if (!id || !targetStatus) return;
     if (targetStatus === 'resolved' && !statusNote.trim() && !resolution.trim()) {
-      setStatusError('Add a note or resolution before marking this exception resolved.');
+      setStatusError(t('Add a note or resolution before marking this exception resolved.'));
       return;
     }
     setStatusBusy(true);
@@ -196,7 +206,7 @@ export function ExceptionDetailPage() {
       setStatusNote('');
       setStatusError('');
     } catch (reason) {
-      setStatusError(reason instanceof Error ? reason.message : 'The status could not be updated.');
+      setStatusError(reason instanceof Error ? reason.message : t('The status could not be updated.'));
     } finally {
       setStatusBusy(false);
     }
@@ -210,7 +220,7 @@ export function ExceptionDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Exception inbox
+          {t('Exception inbox')}
         </Link>
 
         <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -229,7 +239,7 @@ export function ExceptionDetailPage() {
               to={`/reconciliations/${detail.reconciliation_id}`}
               className={buttonVariants({ variant: 'outline' })}
             >
-              View reconciliation
+              {t('View reconciliation')}
               <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Link>
             <Link
@@ -237,7 +247,7 @@ export function ExceptionDetailPage() {
               className={buttonVariants({ variant: 'outline' })}
             >
               <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-              Exception report
+              {t('Exception report')}
             </Link>
           </div>
         </div>
@@ -246,7 +256,7 @@ export function ExceptionDetailPage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Finding</CardTitle>
+            <CardTitle>{t('Finding')}</CardTitle>
             <CardDescription>
               Deterministic explanation recorded by the reconciliation engine.
             </CardDescription>
@@ -259,12 +269,12 @@ export function ExceptionDetailPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Transaction</CardTitle>
-            <CardDescription>Currency-isolated details for this finding.</CardDescription>
+            <CardTitle>{t('Transaction')}</CardTitle>
+            <CardDescription>{t('Currency-isolated details for this finding.')}</CardDescription>
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
-              <Field label="Reference" value={reference} />
+              <Field label={t('Reference')} value={reference} />
               <Field
                 label="Amount"
                 value={amount ? formatMoney(amount, detail.currency) : null}
@@ -273,7 +283,7 @@ export function ExceptionDetailPage() {
                 label="Supplier"
                 value={detail.invoice?.supplier_name ?? detail.payment?.supplier_name}
               />
-              <Field label="Currency" value={detail.currency} />
+              <Field label={t('Currency')} value={detail.currency} />
               <Field
                 label="Transaction date"
                 value={
@@ -292,7 +302,7 @@ export function ExceptionDetailPage() {
             {detail.resolution ? (
               <div className="mt-5 rounded-md border border-success/20 bg-success/5 p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-success">
-                  Resolution
+                  {t('Resolution')}
                 </p>
                 <p className="mt-1 text-[12px] leading-relaxed">{detail.resolution}</p>
               </div>
@@ -305,13 +315,13 @@ export function ExceptionDetailPage() {
         <div className="space-y-5">
           <Card>
             <CardHeader>
-              <CardTitle>Investigation notes</CardTitle>
-              <CardDescription>Add context for the next reviewer.</CardDescription>
+              <CardTitle>{t('Investigation notes')}</CardTitle>
+              <CardDescription>{t('Add context for the next reviewer.')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {detail.notes.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-[12px] text-muted-foreground">
-                  No notes yet.
+                  {t('No notes yet.')}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -320,7 +330,7 @@ export function ExceptionDetailPage() {
                       <div className="flex items-center justify-between gap-3">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-foreground">
                           <MessageSquare aria-hidden="true" className="h-3 w-3 text-muted-foreground" />
-                          {entry.author || 'Team member'}
+                          {entry.author || t('Team member')}
                         </span>
                         <span className="text-[10px] text-muted-foreground">
                           {formatDateTime(entry.created_at)}
@@ -334,13 +344,13 @@ export function ExceptionDetailPage() {
 
               <div className="space-y-2 border-t border-border pt-4">
                 <Label htmlFor="note" className="text-[12px]">
-                  New note
+                  {t('New note')}
                 </Label>
                 <Textarea
                   id="note"
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
-                  placeholder="What did you check? What did you find?"
+                  placeholder={t('What did you check? What did you find?')}
                   rows={3}
                   maxLength={2000}
                 />
@@ -352,7 +362,7 @@ export function ExceptionDetailPage() {
                     ) : (
                       <Send aria-hidden="true" className="h-3.5 w-3.5" />
                     )}
-                    Add note
+                    {t('Add note')}
                   </Button>
                 </div>
               </div>
@@ -361,8 +371,8 @@ export function ExceptionDetailPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Audit trail</CardTitle>
-              <CardDescription>Status changes and the notes attached to them.</CardDescription>
+              <CardTitle>{t('Audit trail')}</CardTitle>
+              <CardDescription>{t('Status changes and the notes attached to them.')}</CardDescription>
             </CardHeader>
             <CardContent>
               <ol className="space-y-3">
@@ -373,8 +383,8 @@ export function ExceptionDetailPage() {
                       className="absolute -left-[3px] top-1 h-1.5 w-1.5 rounded-full bg-primary"
                     />
                     <p className="text-[12px] font-medium">
-                      {entry.from_status ? `${entry.from_status} → ` : ''}
-                      {entry.to_status}
+                      {entry.from_status ? `${displayStatus(entry.from_status)} → ` : ''}
+                      {displayStatus(entry.to_status)}
                     </p>
                     <p className="mt-0.5 text-[10px] text-muted-foreground">
                       {formatDateTime(entry.changed_at)}
@@ -394,8 +404,8 @@ export function ExceptionDetailPage() {
 
         <Card className="h-fit">
           <CardHeader>
-            <CardTitle>Update status</CardTitle>
-            <CardDescription>Move this finding through the investigation workflow.</CardDescription>
+            <CardTitle>{t('Update status')}</CardTitle>
+            <CardDescription>{t('Move this finding through the investigation workflow.')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-2">
@@ -410,24 +420,24 @@ export function ExceptionDetailPage() {
                   {next === 'resolved' ? (
                     <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
                   ) : null}
-                  {STATUS_LABELS[next]}
+                  {t(STATUS_LABELS[next])}
                 </Button>
               ))}
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="status" className="text-[12px]">
-                Target status
+                {t('Target status')}
               </Label>
               <Select
                 id="status"
                 value={targetStatus}
                 onChange={(event) => setTargetStatus(event.target.value as ExceptionStatus | '')}
               >
-                <option value="">Choose a status</option>
+                <option value="">{t('Choose a status')}</option>
                 {availableTransitions.map((next) => (
                   <option key={next} value={next}>
-                    {STATUS_LABELS[next]}
+                    {t(STATUS_LABELS[next])}
                   </option>
                 ))}
               </Select>
@@ -435,13 +445,13 @@ export function ExceptionDetailPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="resolution" className="text-[12px]">
-                Resolution
+                {t('Resolution')}
               </Label>
               <Textarea
                 id="resolution"
                 value={resolution}
                 onChange={(event) => setResolution(event.target.value)}
-                placeholder="What resolved this exception?"
+                placeholder={t('What resolved this exception?')}
                 rows={3}
                 maxLength={4000}
               />
@@ -449,13 +459,13 @@ export function ExceptionDetailPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="status-note" className="text-[12px]">
-                Status note
+                {t('Status note')}
               </Label>
               <Textarea
                 id="status-note"
                 value={statusNote}
                 onChange={(event) => setStatusNote(event.target.value)}
-                placeholder="Optional context for this change"
+                placeholder={t('Optional context for this change')}
                 rows={2}
                 maxLength={2000}
               />
@@ -471,7 +481,7 @@ export function ExceptionDetailPage() {
               {statusBusy ? (
                 <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
               ) : null}
-              Update status
+              {t('Update status')}
             </Button>
 
             <div className="rounded-md border border-border bg-secondary/35 p-3 text-[11px] leading-relaxed text-muted-foreground">

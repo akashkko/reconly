@@ -3,6 +3,7 @@ import { Clock3, Loader2, Search, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { searchRecords } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { SearchResultItem } from '@/types';
 
@@ -62,6 +63,7 @@ function resultMeta(item: SearchResultItem): string {
 }
 
 export function GlobalSearch({ className }: { className?: string }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -200,14 +202,14 @@ export function GlobalSearch({ className }: { className?: string }) {
                 inputRef.current?.blur();
               }
             }}
-            aria-label="Search invoices, payments, exceptions and reconciliations"
-            placeholder="Search invoices, payments, exceptions…"
-            className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-16 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary/40 focus:ring-2 focus:ring-ring/15"
+            aria-label={t('Search invoices, payments, exceptions and reconciliations')}
+            placeholder={t('Search invoices, payments, exceptions…')}
+            className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-16 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary/40 focus:ring-2 focus:ring-ring/15 dark:border-[#3a3a3a] dark:bg-[#2b2b2b]"
           />
           {value ? (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t('Clear search')}
               className="absolute right-9 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-secondary hover:text-foreground"
               onClick={() => {
                 setValue('');
@@ -229,7 +231,7 @@ export function GlobalSearch({ className }: { className?: string }) {
         <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-lg border border-border bg-popover shadow-xl shadow-foreground/5">
           <div className="flex items-center justify-between px-3 py-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              Recent searches
+              {t('Recent searches')}
             </span>
             <button
               type="button"
@@ -239,7 +241,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                 setRecent([]);
               }}
             >
-              Clear
+              {t('Clear')}
             </button>
           </div>
           <div className="pb-1">
@@ -263,11 +265,11 @@ export function GlobalSearch({ className }: { className?: string }) {
           {loading ? (
             <div className="flex items-center gap-2 px-3 py-4 text-[12px] text-muted-foreground">
               <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-              Searching…
+              {t('Searching…')}
             </div>
           ) : items.length === 0 ? (
             <div className="px-3 py-4 text-[12px] text-muted-foreground">
-              No records matched “{value.trim()}”.
+              {t('No records matched “{query}”.', { query: value.trim() })}
             </div>
           ) : (
             <div className="max-h-[360px] overflow-y-auto py-1">
@@ -280,7 +282,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                   onClick={() => selectResult(item)}
                 >
                   <span className="mt-0.5 inline-flex min-w-[58px] justify-center rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    {TYPE_LABELS[item.record_type]}
+                    {t(TYPE_LABELS[item.record_type])}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12px] font-medium text-foreground">
@@ -305,7 +307,7 @@ export function GlobalSearch({ className }: { className?: string }) {
             onMouseDown={(event) => event.preventDefault()}
             onClick={goToFullSearch}
           >
-            View all results for “{value.trim()}”
+            {t('View all results for “{query}”', { query: value.trim() })}
           </button>
         </div>
       ) : null}

@@ -32,6 +32,8 @@ ambiguous matches. Every finding carries its matching evidence.
 9. Track reporting periods and compare two runs side by side.
 10. Download currency-isolated CSV, Excel and PDF reports, or export the
    audit-ready CSV with criteria evidence.
+11. Switch the interface between English and Bahasa Melayu, and choose light,
+   dark or system colour mode from the header.
 
 Money is handled with `rust_decimal` end to end. The default display currency is
 MYR; USD, EUR, INR and GBP are accepted and reconciled independently. In the
@@ -47,6 +49,18 @@ monthly performance, and click-through to filtered findings. Charts are sparse
 and explicitly label limited history; they never invent percentages or
 cross-currency totals. The official Reconly logo is used in the sidebar,
 mobile header and favicon.
+
+### Language and appearance
+
+The header carries an iOS-style `EN`/`BM` switch and a light/dark/system theme
+menu. Preferences persist locally, system mode follows `prefers-color-scheme`,
+and the interface defaults to light mode. All static UI copy is available in
+English and Bahasa Melayu; imported data and backend explanations are shown
+unchanged. Dark mode uses a pure `#000000` sidebar, `#141414` page/header
+background and `#2b2b2b` search field, with the same `#08149c` brand blue and
+white text used for primary actions. At desktop widths the four Home analytics
+cards are sized to remain visible without vertical scrolling at both 1440×900
+and 1920×1080.
 
 ### Review with evidence
 

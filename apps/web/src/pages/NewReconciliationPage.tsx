@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCsvImport } from '@/hooks/useCsvImport';
 import { createReconciliation, getValidationErrors } from '@/lib/api';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ApiErrorDetail, ImportBatch } from '@/types';
 
@@ -18,12 +19,13 @@ interface RunState {
 }
 
 function ImportSummary({ label, batch }: { label: string; batch: ImportBatch | null }) {
+  const { t } = useLanguage();
   return (
     <div className="flex items-start justify-between gap-4 py-2.5">
       <div className="min-w-0">
         <p className="text-[12px] font-medium text-foreground">{label}</p>
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {batch ? batch.original_filename : 'Not uploaded'}
+          {batch ? batch.original_filename : t('Not uploaded')}
         </p>
       </div>
       <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -34,6 +36,7 @@ function ImportSummary({ label, batch }: { label: string; batch: ImportBatch | n
 }
 
 function ValidationErrors({ errors }: { errors: ApiErrorDetail[] }) {
+  const { t } = useLanguage();
   if (errors.length === 0) {
     return null;
   }
@@ -42,7 +45,7 @@ function ValidationErrors({ errors }: { errors: ApiErrorDetail[] }) {
     <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-[11px]">
       {errors.map((error, index) => (
         <li key={`${error.row ?? 'row'}-${error.field ?? 'field'}-${index}`}>
-          {error.row !== undefined ? `Row ${error.row}` : 'CSV'}
+          {error.row !== undefined ? t('Row {row}', { row: error.row }) : t('CSV')}
           {error.field ? ` · ${error.field}` : ''}: {error.message}
         </li>
       ))}
@@ -52,6 +55,7 @@ function ValidationErrors({ errors }: { errors: ApiErrorDetail[] }) {
 
 export function NewReconciliationPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const invoice = useCsvImport('invoice');
   const payment = useCsvImport('payment');
   const [step, setStep] = useState<1 | 2>(1);
@@ -71,7 +75,7 @@ export function NewReconciliationPage() {
 
     if (!invoiceBatch || !paymentBatch) {
       setStep(1);
-      setRunState({ running: false, error: 'Upload both CSV imports before running.', errors: [] });
+      setRunState({ running: false, error: t('Upload both CSV imports before running.'), errors: [] });
       return;
     }
 
@@ -79,7 +83,7 @@ export function NewReconciliationPage() {
     if (!dateWindow.trim() || !Number.isInteger(days) || days < 0 || days > 365) {
       setRunState({
         running: false,
-        error: 'Date window must be a whole number between 0 and 365 days.',
+        error: t('Date window must be a whole number between 0 and 365 days.'),
         errors: [],
       });
       return;
@@ -89,7 +93,7 @@ export function NewReconciliationPage() {
     if (!/^\d+(\.\d{1,2})?$/.test(tolerance)) {
       setRunState({
         running: false,
-        error: 'Amount tolerance must be zero or a positive number with at most 2 decimal places.',
+        error: t('Amount tolerance must be zero or a positive number with at most 2 decimal places.'),
         errors: [],
       });
       return;
@@ -98,7 +102,7 @@ export function NewReconciliationPage() {
     if (periodStart && periodEnd && periodStart > periodEnd) {
       setRunState({
         running: false,
-        error: 'Period start must be earlier than or equal to period end.',
+        error: t('Period start must be earlier than or equal to period end.'),
         errors: [],
       });
       return;
@@ -121,7 +125,7 @@ export function NewReconciliationPage() {
       setRunState({
         running: false,
         error:
-          error instanceof Error ? error.message : 'The reconciliation could not be started.',
+          error instanceof Error ? error.message : t('The reconciliation could not be started.'),
         errors: getValidationErrors(error),
       });
     }
@@ -131,11 +135,12 @@ export function NewReconciliationPage() {
     <div className="space-y-7">
       <div>
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
-          New reconciliation
+          {t('New reconciliation')}
         </h1>
         <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-          Bring in an invoice export and a payment export, confirm the columns, then run a
-          deterministic match.
+          {t(
+            'Bring in an invoice export and a payment export, confirm the columns, then run a deterministic match.',
+          )}
         </p>
       </div>
 
@@ -157,7 +162,7 @@ export function NewReconciliationPage() {
               step === 1 ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
-            Upload and map
+            {t('Upload and map')}
           </span>
         </li>
         <li aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -178,7 +183,7 @@ export function NewReconciliationPage() {
               step === 2 ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
-            Configure and run
+            {t('Configure and run')}
           </span>
         </li>
       </ol>
@@ -186,15 +191,18 @@ export function NewReconciliationPage() {
       {step === 1 ? (
         <>
           <p className="text-[12px] leading-relaxed text-muted-foreground">
-            Both files are validated by the API before you continue. Required columns are mapped
-            automatically when header names are recognised.
+            {t(
+              'Both files are validated by the API before you continue. Required columns are mapped automatically when header names are recognised.',
+            )}
           </p>
 
           <div className="grid gap-5 xl:grid-cols-2">
             <FileMappingCard
               kind="invoice"
-              title="Supplier invoices"
-              description="Required: invoice number, supplier, invoice date, amount and currency."
+              title={t('Supplier invoices')}
+              description={t(
+                'Required: invoice number, supplier, invoice date, amount and currency.',
+              )}
               file={invoice.file}
               headers={invoice.headers}
               mapping={invoice.mapping}
@@ -217,8 +225,10 @@ export function NewReconciliationPage() {
 
             <FileMappingCard
               kind="payment"
-              title="Payments"
-              description="Required: supplier, payment date, amount and currency. Invoice reference improves matching."
+              title={t('Payments')}
+              description={t(
+                'Required: supplier, payment date, amount and currency. Invoice reference improves matching.',
+              )}
               file={payment.file}
               headers={payment.headers}
               mapping={payment.mapping}
@@ -245,16 +255,16 @@ export function NewReconciliationPage() {
               {importsReady ? (
                 <span className="inline-flex items-center gap-1.5 text-success">
                   <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                  Both imports are ready.
+                  {t('Both imports are ready.')}
                 </span>
               ) : (
                 <span className="text-muted-foreground">
-                  Upload both imports to continue to the matching settings.
+                  {t('Upload both imports to continue to the matching settings.')}
                 </span>
               )}
             </div>
             <Button onClick={() => setStep(2)} disabled={!importsReady}>
-              Continue
+              {t('Continue')}
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -263,9 +273,9 @@ export function NewReconciliationPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
           <Card>
             <CardHeader>
-              <CardTitle>Run settings</CardTitle>
+              <CardTitle>{t('Run settings')}</CardTitle>
               <CardDescription>
-                These settings apply to this reconciliation only.
+                {t('These settings apply to this reconciliation only.')}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -273,7 +283,7 @@ export function NewReconciliationPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="date-window" className="text-[12px]">
-                      Date window
+                      {t('Date window')}
                     </Label>
                     <div className="relative">
                       <Input
@@ -288,7 +298,7 @@ export function NewReconciliationPage() {
                         className="pr-12"
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">
-                        days
+                        {t('days')}
                       </span>
                     </div>
                     <p id="date-window-hint" className="text-[10px] leading-relaxed text-muted-foreground">
@@ -298,7 +308,7 @@ export function NewReconciliationPage() {
 
                   <div className="space-y-1.5">
                     <Label htmlFor="amount-tolerance" className="text-[12px]">
-                      Amount tolerance
+                      {t('Amount tolerance')}
                     </Label>
                     <Input
                       id="amount-tolerance"
@@ -312,23 +322,26 @@ export function NewReconciliationPage() {
                       id="amount-tolerance-hint"
                       className="text-[10px] leading-relaxed text-muted-foreground"
                     >
-                      Maximum absolute variance allowed. At most 2 decimal places.
+                      {t('Maximum absolute variance allowed. At most 2 decimal places.')}
                     </p>
                   </div>
                 </div>
 
                 <div className="space-y-4 rounded-md border border-border bg-secondary/30 p-3">
                   <div>
-                    <p className="text-[11px] font-medium text-foreground">Period tracking</p>
+                    <p className="text-[11px] font-medium text-foreground">
+                      {t('Period tracking')}
+                    </p>
                     <p className="mt-0.5 text-[10px] leading-relaxed text-muted-foreground">
-                      Label the reporting period so this run can be compared with other periods.
-                      Defaults to the current month when left blank.
+                      {t(
+                        'Label the reporting period so this run can be compared with other periods. Defaults to the current month when left blank.',
+                      )}
                     </p>
                   </div>
                   <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)]">
                     <div className="space-y-1.5">
                       <Label htmlFor="period-label" className="text-[12px]">
-                        Period label
+                        {t('Period label')}
                       </Label>
                       <Input
                         id="period-label"
@@ -340,7 +353,7 @@ export function NewReconciliationPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="period-start" className="text-[12px]">
-                        Start
+                        {t('Start')}
                       </Label>
                       <Input
                         id="period-start"
@@ -351,7 +364,7 @@ export function NewReconciliationPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label htmlFor="period-end" className="text-[12px]">
-                        End
+                        {t('End')}
                       </Label>
                       <Input
                         id="period-end"
@@ -364,13 +377,12 @@ export function NewReconciliationPage() {
                 </div>
 
                 <div className="rounded-md border border-border bg-secondary/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
-                  Matching is deterministic. Reference, supplier, currency, amount and date are
-                  checked explicitly. Ambiguous candidates are never auto-approved.
+                  {t('Matching is deterministic. Reference, supplier, currency, amount and date are checked explicitly. Ambiguous candidates are never auto-approved.')}
                 </div>
 
                 {runState.error ? (
                   <div className="rounded-md border border-destructive/20 bg-destructive/5 p-3 text-[12px] text-destructive">
-                    <p className="font-medium">Reconciliation could not start</p>
+                    <p className="font-medium">{t('Reconciliation could not start')}</p>
                     <p className="mt-1">{runState.error}</p>
                     <ValidationErrors errors={runState.errors} />
                   </div>
@@ -386,7 +398,7 @@ export function NewReconciliationPage() {
                     }}
                   >
                     <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                    Back to uploads
+                    {t('Back to uploads')}
                   </Button>
 
                   <Button type="submit" disabled={runState.running || !importsReady}>
@@ -404,39 +416,38 @@ export function NewReconciliationPage() {
 
           <Card className="h-fit">
             <CardHeader>
-              <CardTitle>Run summary</CardTitle>
-              <CardDescription>Confirmed imports and matching settings.</CardDescription>
+              <CardTitle>{t('Run summary')}</CardTitle>
+              <CardDescription>{t('Confirmed imports and matching settings.')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="divide-y divide-border">
-                <ImportSummary label="Supplier invoices" batch={invoiceBatch} />
-                <ImportSummary label="Payments" batch={paymentBatch} />
+                <ImportSummary label={t('Supplier invoices')} batch={invoiceBatch} />
+                <ImportSummary label={t('Payments')} batch={paymentBatch} />
               </div>
               <dl className="mt-4 space-y-2 border-t border-border pt-4 text-[12px]">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Date window</dt>
-                  <dd className="font-mono tabular-nums">±{dateWindow || '—'} days</dd>
+                  <dt className="text-muted-foreground">{t('Date window')}</dt>
+                  <dd className="font-mono tabular-nums">{dateWindow || '—'} {t('days')}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Amount tolerance</dt>
-                  <dd className="font-mono tabular-nums">{amountTolerance || '�?"'}</dd>
+                  <dt className="text-muted-foreground">{t('Amount tolerance')}</dt>
+                  <dd className="font-mono tabular-nums">{amountTolerance || '—'}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">Period</dt>
+                  <dt className="text-muted-foreground">{t('Period')}</dt>
                   <dd className="font-mono text-[11px] tabular-nums">
-                    {periodLabel || 'Current month'}
+                    {periodLabel || t('Current month')}
                   </dd>
                 </div>
               </dl>
               <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-                After the run you can filter findings, inspect criteria evidence and export the audit
-                CSV.
+                {t('After the run you can filter findings, inspect criteria evidence and export the audit CSV.')}
               </p>
               <Link
                 to="/"
                 className="mt-4 inline-flex text-[11px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                Cancel and return to overview
+                {t('Cancel and return to overview')}
               </Link>
             </CardContent>
           </Card>

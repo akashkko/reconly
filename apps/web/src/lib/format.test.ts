@@ -49,6 +49,10 @@ describe('date formatting', () => {
     expect(formatDate('2026-01-01')).toBe('01 Jan 2026');
   });
 
+  it('formats month names in Bahasa Melayu when requested', () => {
+    expect(formatDate('2026-01-01', 'ms')).toContain('Jan');
+  });
+
   it('handles missing and malformed values', () => {
     expect(formatDate(null)).toBe('—');
     expect(formatDate('')).toBe('—');
@@ -67,6 +71,11 @@ describe('status metadata', () => {
     expect(statusLabel('matched')).toBe('Matched');
     expect(statusLabel('amount_discrepancy')).toBe('Amount discrepancy');
     expect(statusLabel('ambiguous_match')).toBe('Ambiguous match');
+  });
+
+  it('translates status labels to Bahasa Melayu when requested', () => {
+    expect(statusLabel('matched', 'ms')).toBe('Dipadankan');
+    expect(statusLabel('missing_payment', 'ms')).toBe('Pembayaran tiada');
   });
 
   it('maps statuses to tones', () => {

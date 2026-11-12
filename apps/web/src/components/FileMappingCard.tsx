@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import type { UploadState } from '@/hooks/useCsvImport';
 import { columnsForKind, type ColumnMappingState } from '@/lib/csv';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ColumnField, ImportKind } from '@/types';
 
@@ -55,6 +56,7 @@ export function FileMappingCard({
   onUpload,
   onForceUpload,
 }: FileMappingCardProps) {
+  const { t } = useLanguage();
   const [dragging, setDragging] = useState(false);
   const inputId = useId();
   const baseId = useId();
@@ -73,7 +75,10 @@ export function FileMappingCard({
           <CardTitle>{title}</CardTitle>
           {headers.length > 0 ? (
             <span className="text-[11px] text-muted-foreground">
-              {mappedRequired} of {requiredColumns.length} required mapped
+              {t('{mapped} of {total} required mapped', {
+                mapped: mappedRequired,
+                total: requiredColumns.length,
+              })}
             </span>
           ) : null}
         </div>
@@ -123,17 +128,17 @@ export function FileMappingCard({
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                     {formatFileSize(file.size)}
                     {reading
-                      ? ' · reading headers…'
+                      ? ` ${t('reading headers…')}`
                       : headers.length > 0
-                        ? ' · headers detected'
+                        ? ` ${t('headers detected')}`
                         : ''}
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-[13px] font-medium">Choose a CSV export</p>
+                  <p className="text-[13px] font-medium">{t('Choose a CSV export')}</p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Drag and drop a .csv file, or browse. Maximum 10 MB.
+                    {t('Drag and drop a .csv file, or browse. Maximum 10 MB.')}
                   </p>
                 </>
               )}
@@ -142,7 +147,7 @@ export function FileMappingCard({
                 className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
               >
                 <Upload aria-hidden="true" className="h-3.5 w-3.5" />
-                {file ? 'Replace file' : 'Browse files'}
+                {file ? t('Replace file') : t('Browse files')}
               </label>
             </div>
           </div>
@@ -157,8 +162,8 @@ export function FileMappingCard({
         {headers.length > 0 ? (
           <div className="space-y-4">
             <div className="flex items-baseline justify-between gap-3">
-              <h4 className="text-[12px] font-semibold text-foreground">Column mapping</h4>
-              <p className="text-[10px] text-muted-foreground">* required</p>
+              <h4 className="text-[12px] font-semibold text-foreground">{t('Column mapping')}</h4>
+              <p className="text-[10px] text-muted-foreground">{t('* required')}</p>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -175,7 +180,7 @@ export function FileMappingCard({
                       value={mapping[column.field] ?? ''}
                       onChange={(event) => onMappingChange(column.field, event.target.value)}
                     >
-                      <option value="">Not mapped</option>
+                      <option value="">{t('Not mapped')}</option>
                       {headers.map((header) => (
                         <option key={header} value={header}>
                           {header}
@@ -189,13 +194,17 @@ export function FileMappingCard({
 
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               {kind === 'payment'
-                ? 'Invoice reference is the primary matching key. Payments without one are never auto-approved.'
-                : 'Currency must be a three-letter ISO code. Amounts must use at most two decimal places.'}
+                ? t(
+                    'Invoice reference is the primary matching key. Payments without one are never auto-approved.',
+                  )
+                : t(
+                    'Currency must be a three-letter ISO code. Amounts must use at most two decimal places.',
+                  )}
             </p>
 
             <details className="group">
               <summary className="cursor-pointer list-none text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground">
-                Date format (optional)
+                {t('Date format (optional)')}
                 <span className="ml-1 text-muted-foreground group-open:hidden">+</span>
                 <span className="ml-1 hidden text-muted-foreground group-open:inline">−</span>
               </summary>
@@ -211,7 +220,7 @@ export function FileMappingCard({
                   autoComplete="off"
                 />
                 <p className="text-[10px] text-muted-foreground">
-                  Chrono format. Leave blank for ISO or day-first dates.
+                  {t('Chrono format. Leave blank for ISO or day-first dates.')}
                 </p>
               </div>
             </details>
@@ -233,10 +242,12 @@ export function FileMappingCard({
               <Upload aria-hidden="true" className="h-3.5 w-3.5" />
             )}
             {uploading
-              ? 'Uploading…'
+              ? t('Uploading…')
               : uploaded
-                ? 'Upload complete'
-                : `Upload ${kind} CSV`}
+                ? t('Upload complete')
+                : t('Upload {kind} CSV', {
+                    kind: kind === 'invoice' ? t('invoice') : t('payment'),
+                  })}
           </Button>
 
           {uploaded && upload.batch ? (
@@ -244,9 +255,9 @@ export function FileMappingCard({
               <Check aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
               <p className="text-[11px] leading-relaxed text-muted-foreground">
                 <span className="font-medium text-foreground">
-                  {upload.batch.row_count} rows imported
+                  {t('{count} rows imported', { count: upload.batch.row_count })}
                 </span>{' '}
-                from {upload.batch.original_filename}
+                {t('from {filename}', { filename: upload.batch.original_filename })}
               </p>
             </div>
           ) : null}
@@ -258,7 +269,9 @@ export function FileMappingCard({
                 <ul className="mt-2 space-y-1">
                   {upload.errors.map((error, index) => (
                     <li key={`${error.row ?? 'row'}-${error.field ?? 'field'}-${index}`}>
-                      {error.row !== undefined ? `Row ${error.row}` : 'CSV'}
+                      {error.row !== undefined
+                        ? t('Row {row}', { row: error.row })
+                        : t('CSV')}
                       {error.field ? ` · ${error.field}` : ''}: {error.message}
                     </li>
                   ))}
@@ -271,7 +284,7 @@ export function FileMappingCard({
                   className="mt-2 border-destructive/30 bg-card text-destructive hover:bg-destructive/10"
                   onClick={onForceUpload}
                 >
-                  Import anyway
+                  {t('Import anyway')}
                 </Button>
               ) : null}
             </div>

@@ -14,4 +14,10 @@ describe('getGreeting', () => {
     expect(getGreeting(at(18))).toBe('Good evening');
     expect(getGreeting(at(23))).toBe('Good evening');
   });
+
+  it('returns the greeting in Bahasa Melayu when requested', () => {
+    expect(getGreeting(at(0), 'ms')).toBe('Selamat pagi');
+    expect(getGreeting(at(12), 'ms')).toBe('Selamat tengah hari');
+    expect(getGreeting(at(18), 'ms')).toBe('Selamat petang');
+  });
 });

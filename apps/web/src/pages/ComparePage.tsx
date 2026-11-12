@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { compareReconciliations } from '@/lib/api';
+import { useLanguage } from '@/lib/i18n';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ComparisonSide, ReconciliationComparison } from '@/types';
@@ -88,9 +89,10 @@ function MetricRow({
   money?: boolean;
   positiveIsGood?: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)] gap-3 border-b border-border py-3 text-[12px] last:border-0">
-      <span className="text-muted-foreground">{label}</span>
+      <span className="text-muted-foreground">{t(label)}</span>
       <span className="text-right font-mono tabular-nums">
         {money ? formatMoney(String(base), currency) : base}
       </span>
@@ -117,13 +119,14 @@ function SideCard({
   side: ComparisonSide;
   currency: string;
 }) {
+  const { t } = useLanguage();
   return (
     <Card>
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-              {label}
+              {t(label)}
             </p>
             <CardTitle className="mt-1">{side.period_label ?? `Run ${side.id.slice(0, 8)}`}</CardTitle>
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -140,12 +143,12 @@ function SideCard({
         </div>
       </CardHeader>
       <CardContent>
-        <p className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">Matched value</p>
+        <p className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">{t('Matched value')}</p>
         <p className="mt-1 font-mono text-[24px] font-medium tabular-nums">
           {formatMoney(side.matched_amount, currency)}
         </p>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {side.matched_count} matched · {side.exception_count} exceptions
+          {t('{matched} matched · {exceptions} exceptions', { matched: side.matched_count, exceptions: side.exception_count })}
         </p>
       </CardContent>
     </Card>
@@ -153,6 +156,7 @@ function SideCard({
 }
 
 export function ComparePage() {
+  const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const base = searchParams.get('base') ?? '';
   const compare = searchParams.get('compare') ?? '';
@@ -175,7 +179,7 @@ export function ComparePage() {
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(reason instanceof Error ? reason.message : 'The comparison could not be loaded.');
+          setError(reason instanceof Error ? reason.message : t('The comparison could not be loaded.'));
         }
       })
       .finally(() => {
@@ -190,12 +194,12 @@ export function ComparePage() {
     return (
       <EmptyState
         icon={GitCompare}
-        title="Choose two runs to compare"
-        description="Open reconciliation history and select two runs in the same compatible currency."
+        title={t('Choose two runs to compare')}
+        description={t('Open reconciliation history and select two runs in the same compatible currency.')}
         action={
           <Link to="/reconciliations" className={buttonVariants()}>
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Reconciliation history
+            {t('Reconciliation history')}
           </Link>
         }
       />
@@ -217,16 +221,16 @@ export function ComparePage() {
     return (
       <div className="space-y-4">
         <Alert variant="destructive">
-          <AlertTitle>Could not compare these runs</AlertTitle>
+          <AlertTitle>{t('Could not compare these runs')}</AlertTitle>
           <AlertDescription>
             <p>{error || 'The comparison could not be loaded.'}</p>
             <div className="mt-3 flex gap-2">
               <Button variant="outline" size="sm" onClick={() => setRefreshKey((v) => v + 1)}>
                 <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-                Try again
+                {t('Try again')}
               </Button>
               <Link to="/reconciliations" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                Back to history
+                {t('Back to history')}
               </Link>
             </div>
           </AlertDescription>
@@ -244,36 +248,39 @@ export function ComparePage() {
             className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Reconciliation history
+            {t('Reconciliation history')}
           </Link>
           <h1 className="mt-3 text-[26px] font-semibold leading-tight tracking-tight">
-            Compare runs
+            {t('Compare runs')}
           </h1>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
-            Side-by-side movement in {data.currency}. Amounts are never combined across currencies.
+            {t(
+              'Side-by-side movement in {currency}. Amounts are never combined across currencies.',
+              { currency: data.currency },
+            )}
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants({ variant: 'outline' })}>
-          New run
+          {t('New run')}
           <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
         </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <SideCard label="Base period" side={data.base} currency={data.currency} />
-        <SideCard label="Comparison period" side={data.compare} currency={data.currency} />
+        <SideCard label={t('Base period')} side={data.base} currency={data.currency} />
+        <SideCard label={t('Comparison period')} side={data.compare} currency={data.currency} />
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>What changed</CardTitle>
+          <CardTitle>{t('What changed')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)] gap-3 border-b border-border pb-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-            <span>Metric</span>
-            <span className="text-right">Base</span>
-            <span className="text-right">Compare</span>
-            <span className="text-right">Delta</span>
+            <span>{t('Metric')}</span>
+            <span className="text-right">{t('Base')}</span>
+            <span className="text-right">{t('Compare')}</span>
+            <span className="text-right">{t('Delta')}</span>
           </div>
           <MetricRow
             label="Matched amount"
@@ -344,13 +351,13 @@ export function ComparePage() {
           to={`/reconciliations/${data.base.id}`}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          Open base run
+          {t('Open base run')}
         </Link>
         <Link
           to={`/reconciliations/${data.compare.id}`}
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
-          Open comparison run
+          {t('Open comparison run')}
         </Link>
       </div>
     </div>

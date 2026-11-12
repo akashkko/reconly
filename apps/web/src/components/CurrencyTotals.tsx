@@ -1,4 +1,5 @@
 import { currencyEntries, formatAmount } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 interface CurrencyTotalsProps {
@@ -18,6 +19,7 @@ export function CurrencyTotals({
   emphasis = false,
   layout = 'list',
 }: CurrencyTotalsProps) {
+  const { t } = useLanguage();
   const entries = currencyEntries(totals);
 
   if (entries.length === 0) {
@@ -59,7 +61,7 @@ export function CurrencyTotals({
             .map(({ currency, amount }) => `${currency} ${formatAmount(amount)}`)
             .join(' · ')}
         >
-          +{hidden} more {hidden === 1 ? 'currency' : 'currencies'}
+          {t('+{count} more currencies', { count: hidden })}
         </p>
       ) : null}
     </div>

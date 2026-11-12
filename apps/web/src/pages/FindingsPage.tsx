@@ -21,6 +21,7 @@ import {
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getFindings } from '@/lib/api';
 import { formatDateTime, formatMoney, statusLabel } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { RECONCILIATION_STATUSES } from '@/types';
 import type { FindingItem } from '@/types';
 
@@ -38,6 +39,7 @@ function FindingsSkeleton() {
 }
 
 export function FindingsPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState<FindingItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -121,11 +123,11 @@ export function FindingsPage() {
 
   const title = status
     ? statusLabel(status as (typeof RECONCILIATION_STATUSES)[number])
-    : group === 'matched'
-      ? 'Matched findings'
+      : group === 'matched'
+      ? t('Matched findings')
       : group === 'exception'
-        ? 'Exception findings'
-        : 'All findings';
+        ? t('Exception findings')
+        : t('All findings');
 
   return (
     <div className="space-y-6">
@@ -135,13 +137,13 @@ export function FindingsPage() {
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Home
+          {t('Home')}
         </Link>
         <div className="mt-4">
           <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{title}</h1>
           <p className="mt-1.5 text-[13px] text-muted-foreground">
-            {from || to ? `${from || '…'} to ${to || '…'}` : 'Current period'} · {currency} ·{' '}
-            {total} result{total === 1 ? '' : 's'}
+            {from || to ? t('{from} to {to}', { from: from || '—', to: to || '—' }) : t('Current period')}{' '}
+            · {currency} · {t('{count} results', { count: total })}
           </p>
         </div>
       </div>
@@ -149,7 +151,7 @@ export function FindingsPage() {
       <div className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="space-y-1">
           <Label htmlFor="findings-from" className="text-[11px] text-muted-foreground">
-            From
+            {t('From')}
           </Label>
           <Input
             id="findings-from"
@@ -160,7 +162,7 @@ export function FindingsPage() {
         </div>
         <div className="space-y-1">
           <Label htmlFor="findings-to" className="text-[11px] text-muted-foreground">
-            To
+            {t('To')}
           </Label>
           <Input
             id="findings-to"
@@ -171,14 +173,14 @@ export function FindingsPage() {
         </div>
         <div className="space-y-1">
           <Label htmlFor="findings-status" className="text-[11px] text-muted-foreground">
-            Status
+            {t('Status')}
           </Label>
           <Select
             id="findings-status"
             value={status}
             onChange={(event) => updateParam('status', event.target.value)}
           >
-            <option value="">All statuses</option>
+            <option value="">{t('All statuses')}</option>
             {RECONCILIATION_STATUSES.filter((value) => value !== 'matched').map((value) => (
               <option key={value} value={value}>
                 {statusLabel(value)}
@@ -200,14 +202,14 @@ export function FindingsPage() {
             disabled={loading}
           >
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-            Refresh
+            {t('Refresh')}
           </Button>
         </div>
       </div>
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load findings</AlertTitle>
+          <AlertTitle>{t('Could not load findings')}</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
             <Button
@@ -216,7 +218,7 @@ export function FindingsPage() {
               className="mt-3 border-destructive/30 text-destructive hover:bg-destructive/10"
               onClick={() => setRefreshKey((value) => value + 1)}
             >
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -226,11 +228,13 @@ export function FindingsPage() {
 
       {!loading && !error && items.length === 0 ? (
         <EmptyState
-          title="No findings in this view"
-          description="There are no findings for the selected filters. Change the period, status or currency, or run another reconciliation."
+          title={t('No findings in this view')}
+          description={t(
+            'There are no findings for the selected filters. Change the period, status or currency, or run another reconciliation.',
+          )}
           action={
             <Link to="/reconciliations/new" className={buttonVariants()}>
-              New reconciliation
+              {t('New reconciliation')}
             </Link>
           }
         />
@@ -272,7 +276,7 @@ export function FindingsPage() {
                     to={`/reconciliations/${item.reconciliation_id}`}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                   >
-                    Open run
+                    {t('Open run')}
                     <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
                   </Link>
                 </div>
@@ -282,13 +286,13 @@ export function FindingsPage() {
             <Table className="min-w-[900px]">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5">Status</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Invoice / payment</TableHead>
-                  <TableHead>Supplier</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
+                  <TableHead className="pl-5">{t('Status')}</TableHead>
+                  <TableHead>{t('Date')}</TableHead>
+                  <TableHead>{t('Invoice / payment')}</TableHead>
+                  <TableHead>{t('Supplier')}</TableHead>
+                  <TableHead className="text-right">{t('Amount')}</TableHead>
                   <TableHead className="w-12 pr-5">
-                    <span className="sr-only">Open run</span>
+                    <span className="sr-only">{t('Open run')}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -321,7 +325,7 @@ export function FindingsPage() {
                       <Link
                         to={`/reconciliations/${item.reconciliation_id}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        aria-label="Open reconciliation"
+                        aria-label={t('Open reconciliation')}
                       >
                         <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
                       </Link>
@@ -337,7 +341,7 @@ export function FindingsPage() {
       {total > PAGE_SIZE ? (
         <div className="flex items-center justify-between gap-3">
           <p className="text-[11px] text-muted-foreground">
-            Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
+            {t('Showing {from}-{to} of {total}', { from: offset + 1, to: Math.min(offset + PAGE_SIZE, total), total })}
           </p>
           <div className="flex gap-2">
             <Button
@@ -346,7 +350,7 @@ export function FindingsPage() {
               disabled={offset === 0 || loading}
               onClick={() => goToPage(Math.max(0, offset - PAGE_SIZE))}
             >
-              Previous
+              {t('Previous')}
             </Button>
             <Button
               variant="outline"
@@ -354,7 +358,7 @@ export function FindingsPage() {
               disabled={offset + PAGE_SIZE >= total || loading}
               onClick={() => goToPage(offset + PAGE_SIZE)}
             >
-              Next
+              {t('Next')}
             </Button>
           </div>
         </div>

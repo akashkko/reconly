@@ -174,6 +174,9 @@ C7 is used". Expected statuses are the exact API strings.
 | TC-117 | API | Comparison | Two runs | GET `/reconciliations/compare` | Matched/exception/unmatched metrics and deltas are currency-scoped |
 | TC-118 | API | Periods | Run with period fields | GET `/reconciliations?period=2026-08` | Only the matching period returns; total is correct |
 | TC-119 | E2E | Phase 3 | Rebuilt Compose stack | Upload, reconcile, report, duplicate override, template, exception note/status, compare | Every step succeeds in the browser; downloads are valid |
+| TC-120 | UI | Language | Header EN/BM switch | Toggle to BM and back | Static UI switches language, switches persist, backend data remains unchanged |
+| TC-121 | UI | Theme | Header theme menu | Select dark, system and light | Dark class follows selection; system follows `prefers-color-scheme`; light is default |
+| TC-122 | UI | Home layout | Four analytics cards | View at 1440×900 and 1920×1080, 100% zoom | All four chart cards are fully visible without vertical scrolling |
 
 ## I. Security and operations
 

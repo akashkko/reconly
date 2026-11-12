@@ -47,7 +47,7 @@
 - [x] MYR-first multi-currency display with exact decimal string formatting.
 - [x] Loading, empty, error and success states.
 - [x] Responsive desktop/tablet/mobile layouts.
-- [x] Strict typecheck, 56 frontend tests and production build.
+- [x] Strict typecheck, 67 frontend tests and production build.
 - [x] Manual and automated browser walkthrough of the critical workflow.
 - [x] Home analytics with real backend aggregates, date/currency filters,
       currency-isolated charts and findings drill-down.
@@ -89,6 +89,14 @@
       for search, exceptions, templates, duplicates, reports and comparisons.
 - [x] Responsive Phase 3 navigation, loading/empty/error states, and extended
       Playwright workflow.
+- [x] iOS-style EN/BM language switch with complete static UI translations,
+      persisted preference and locale-aware labels/dates.
+- [x] Persisted light/dark/system theme with exact dark neutrals
+      (`#000000` sidebar, `#141414` page/header, `#2b2b2b` search) and the
+      same `#08149c` brand blue for primary actions in both themes.
+- [x] Home layout compacted so all four analytics cards fit at 1440×900 and
+      1920×1080 at 100% zoom; dashboard CTA uses a plus icon and the duplicate
+      header CTA was removed.
 
 ## Outstanding
 

@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { GlobalSearch } from '@/components/GlobalSearch';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
+import { Button } from '@/components/ui/button';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 const NAVIGATION = [
@@ -108,6 +110,7 @@ function PromoIllustration() {
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
+  const { t } = useLanguage();
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -117,7 +120,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           alt=""
           className="h-8 w-8 rounded-md object-cover ring-1 ring-black/10"
         />
-        <p className="text-[17px] font-semibold tracking-tight text-primary">Reconly</p>
+        <p className="text-[17px] font-semibold tracking-tight text-black dark:text-white">Reconly</p>
       </div>
 
       <nav aria-label="Primary" className="mt-3 flex flex-col gap-1 px-3">
@@ -138,7 +141,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               )}
             >
               <Icon aria-hidden="true" className="h-4 w-4" />
-              {item.label}
+              {t(item.label)}
             </Link>
           );
         })}
@@ -153,16 +156,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <span className="text-[13px] font-semibold tracking-tight">Reconly</span>
           </div>
           <p className="relative z-10 mt-3 text-[13px] font-medium leading-snug">
-            Deterministic reconciliation.
+            {t('Deterministic reconciliation.')}
             <br />
-            Complete clarity.
+            {t('Complete clarity.')}
           </p>
           <Link
             to="/reconciliations/new"
             onClick={onNavigate}
             className="relative z-10 mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-blue-100 transition-colors hover:text-white"
           >
-            Start a run
+            {t('Start a run')}
             <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
           </Link>
           <div className="pointer-events-none absolute inset-x-0 bottom-0">
@@ -177,6 +180,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const { t } = useLanguage();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -205,7 +209,7 @@ export function AppShell() {
               variant="ghost"
               size="icon"
               className="absolute right-2 top-2 z-10"
-              aria-label="Close navigation"
+              aria-label={t('Close navigation')}
               onClick={() => setMobileOpen(false)}
             >
               <X aria-hidden="true" />
@@ -216,19 +220,19 @@ export function AppShell() {
       ) : null}
 
       <div className="lg:pl-[248px]">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur sm:gap-3 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur dark:bg-background sm:gap-3 sm:px-6">
           <Button
             variant="ghost"
             size="icon"
             className="lg:hidden"
-            aria-label="Open navigation"
+            aria-label={t('Open navigation')}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
           >
             <Menu aria-hidden="true" />
           </Button>
 
-          <Link to="/" className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="Reconly home">
+          <Link to="/" className="flex shrink-0 items-center gap-2 lg:hidden" aria-label={t('Reconly home')}>
             <img src="/reconly-logo.svg" alt="" className="h-6 w-6 rounded object-cover" />
           </Link>
 
@@ -236,13 +240,10 @@ export function AppShell() {
             <GlobalSearch className="max-w-2xl" />
           </div>
 
-          <Link
-            to="/reconciliations/new"
-            className={cn(buttonVariants({ size: 'sm' }), 'hidden shrink-0 sm:inline-flex')}
-          >
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-            New run
-          </Link>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <LanguageToggle />
+            <ThemeToggle />
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-6 sm:py-9 lg:px-8">

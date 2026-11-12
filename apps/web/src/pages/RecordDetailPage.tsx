@@ -9,13 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError, getRecordDetail } from '@/lib/api';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import type { RecordDetailResponse } from '@/types';
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
+  const { t } = useLanguage();
   return (
     <div>
       <dt className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
+        {t(label)}
       </dt>
       <dd className="mt-1 text-[12px] text-foreground">{value || '—'}</dd>
     </div>
@@ -23,6 +25,7 @@ function Field({ label, value }: { label: string; value: string | null | undefin
 }
 
 export function RecordDetailPage() {
+  const { t } = useLanguage();
   const { recordType, id } = useParams<{ recordType: string; id: string }>();
   const [detail, setDetail] = useState<RecordDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,7 +55,7 @@ export function RecordDetailPage() {
           setNotFound(true);
           return;
         }
-        setError(reason instanceof Error ? reason.message : 'The record could not be loaded.');
+        setError(reason instanceof Error ? reason.message : t('The record could not be loaded.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -66,12 +69,12 @@ export function RecordDetailPage() {
     return (
       <EmptyState
         icon={FileQuestion}
-        title="Record not found"
-        description="This invoice or payment could not be found. It may belong to a deleted import."
+        title={t('Record not found')}
+        description={t('This invoice or payment could not be found. It may belong to a deleted import.')}
         action={
           <Link to="/search" className={buttonVariants()}>
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Back to search
+            {t('Back to search')}
           </Link>
         }
       />
@@ -91,12 +94,12 @@ export function RecordDetailPage() {
   if (!detail) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>Could not load this record</AlertTitle>
+        <AlertTitle>{t('Could not load this record')}</AlertTitle>
         <AlertDescription>
           <p>{error || 'An unexpected error occurred.'}</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => setRefreshKey((v) => v + 1)}>
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-            Try again
+            {t('Try again')}
           </Button>
         </AlertDescription>
       </Alert>
@@ -105,7 +108,7 @@ export function RecordDetailPage() {
 
   const invoice = detail.invoice;
   const payment = detail.payment;
-  const reference = invoice?.invoice_number ?? payment?.payment_reference ?? 'Record';
+  const reference = invoice?.invoice_number ?? payment?.payment_reference ?? t('Record');
 
   return (
     <div className="space-y-6">
@@ -115,23 +118,23 @@ export function RecordDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Search
+          {t('Search')}
         </Link>
         <div className="mt-4 flex flex-wrap items-baseline gap-3">
           <h1 className="text-[26px] font-semibold tracking-tight">{reference}</h1>
           <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-            {kind === 'invoice' ? 'Invoice' : 'Payment'}
+            {kind === 'invoice' ? t('Invoice') : t('Payment')}
           </span>
         </div>
         <p className="mt-1.5 text-[13px] text-muted-foreground">
-          {invoice?.supplier_name ?? payment?.supplier_name ?? 'Unknown supplier'}
+          {invoice?.supplier_name ?? payment?.supplier_name ?? t('Unknown supplier')}
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Record details</CardTitle>
-          <CardDescription>Imported transaction data.</CardDescription>
+          <CardTitle>{t('Record details')}</CardTitle>
+          <CardDescription>{t('Imported transaction data.')}</CardDescription>
         </CardHeader>
         <CardContent>
           {invoice ? (
@@ -143,7 +146,7 @@ export function RecordDetailPage() {
               <Field label="Amount" value={formatMoney(invoice.amount, invoice.currency)} />
               <Field label="Currency" value={invoice.currency} />
               <Field label="Purchase order" value={invoice.purchase_order} />
-              <Field label="CSV row" value={String(invoice.source_row)} />
+              <Field label={t('CSV row')} value={String(invoice.source_row)} />
             </dl>
           ) : payment ? (
             <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -153,7 +156,7 @@ export function RecordDetailPage() {
               <Field label="Invoice reference" value={payment.invoice_reference} />
               <Field label="Amount" value={formatMoney(payment.amount, payment.currency)} />
               <Field label="Currency" value={payment.currency} />
-              <Field label="CSV row" value={String(payment.source_row)} />
+              <Field label={t('CSV row')} value={String(payment.source_row)} />
             </dl>
           ) : null}
         </CardContent>
@@ -161,15 +164,15 @@ export function RecordDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Related reconciliation results</CardTitle>
+          <CardTitle>{t('Related reconciliation results')}</CardTitle>
           <CardDescription>
-            Every run that included this {kind === 'invoice' ? 'invoice' : 'payment'}.
+            {t('Every run that included this {kind}.', { kind: kind === 'invoice' ? t('invoice') : t('payment') })}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {detail.related_results.length === 0 ? (
             <p className="rounded-md border border-dashed border-border px-4 py-8 text-center text-[12px] text-muted-foreground">
-              No reconciliation has used this record yet.
+              {t('No reconciliation has used this record yet.')}
             </p>
           ) : (
             <div className="divide-y divide-border">
@@ -183,7 +186,7 @@ export function RecordDetailPage() {
                       <StatusBadge status={entry.status} />
                       {entry.review_required ? (
                         <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-warning">
-                          Review required
+                          {t('Review required')}
                         </span>
                       ) : null}
                     </div>
@@ -199,7 +202,7 @@ export function RecordDetailPage() {
                       to={`/reconciliations/${entry.reconciliation_id}`}
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                     >
-                      Open run
+                      {t('Open run')}
                       <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
                     </Link>
                   </div>

@@ -3,6 +3,28 @@
 Newest entries first. Each entry records what changed, verification evidence and
 follow-ups.
 
+## 2026-11-12 - Home preferences and appearance
+
+### Changed
+
+- Replaced the header New run CTA with an iOS-style EN/BM switch and a
+  light/dark/system theme menu; both preferences persist locally.
+- Added complete Bahasa Melayu static UI copy and locale-aware labels while
+  keeping imported data and backend explanations unchanged.
+- Added a dark theme palette with `#000000` sidebar, `#141414` page/header,
+  `#2b2b2b` search field and the same `#08149c` brand blue/white primary
+  actions in both themes.
+- Added a pure-black sidebar wordmark in light mode and a near-black main
+  foreground, removed the duplicate Home header CTA, switched the dashboard CTA
+  to a plus icon, and compacted the analytics layout to fit four cards at
+  1440×900 and 1920×1080.
+
+### Verification
+
+- 67 frontend unit/component tests, typecheck and production build pass.
+- Playwright verifies the language switch, three theme modes and chart-fit
+  bounds at both desktop viewports.
+
 ## 2026-11-12 - Phase 3 workflow enhancements
 
 ### Changed

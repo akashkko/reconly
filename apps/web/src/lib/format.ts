@@ -1,3 +1,4 @@
+import { getActiveLanguage, translate, type Language } from '@/lib/i18n';
 import type { ReconciliationStatus } from '@/types';
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
@@ -39,6 +40,21 @@ export const CURRENCY_NAMES: Record<string, string> = {
   INR: 'Indian Rupee',
   GBP: 'British Pound',
 };
+
+const CURRENCY_NAMES_MS: Record<string, string> = {
+  MYR: 'Ringgit Malaysia',
+  USD: 'Dolar Amerika Syarikat',
+  EUR: 'Euro',
+  INR: 'Rupee India',
+  GBP: 'Paun British',
+};
+
+export function currencyName(
+  code: string,
+  language: Language = getActiveLanguage(),
+): string {
+  return (language === 'ms' ? CURRENCY_NAMES_MS : CURRENCY_NAMES)[code] ?? code;
+}
 
 function groupDigits(whole: string): string {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -160,7 +176,10 @@ function parseDateValue(value: string): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-export function formatDate(value: string | null | undefined): string {
+export function formatDate(
+  value: string | null | undefined,
+  language: Language = getActiveLanguage(),
+): string {
   if (!value) {
     return '—';
   }
@@ -170,14 +189,17 @@ export function formatDate(value: string | null | undefined): string {
     return value;
   }
 
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(language === 'ms' ? 'ms-MY' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   }).format(date);
 }
 
-export function formatDateTime(value: string | null | undefined): string {
+export function formatDateTime(
+  value: string | null | undefined,
+  language: Language = getActiveLanguage(),
+): string {
   if (!value) {
     return '—';
   }
@@ -187,7 +209,7 @@ export function formatDateTime(value: string | null | undefined): string {
     return value;
   }
 
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat(language === 'ms' ? 'ms-MY' : 'en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -197,8 +219,11 @@ export function formatDateTime(value: string | null | undefined): string {
   }).format(date);
 }
 
-export function statusLabel(status: ReconciliationStatus): string {
-  return STATUS_LABELS[status];
+export function statusLabel(
+  status: ReconciliationStatus,
+  language: Language = getActiveLanguage(),
+): string {
+  return translate(language, STATUS_LABELS[status]);
 }
 
 export function statusTone(status: ReconciliationStatus): StatusTone {

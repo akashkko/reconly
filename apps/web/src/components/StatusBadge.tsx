@@ -1,4 +1,5 @@
 import { statusLabel, statusTone, type StatusTone } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ReconciliationStatus } from '@/types';
 
@@ -11,6 +12,7 @@ const TONE_DOTS: Record<StatusTone, string> = {
 };
 
 export function StatusBadge({ status }: { status: ReconciliationStatus }) {
+  useLanguage();
   const tone = statusTone(status);
 
   return (

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type Point = { label: string; value: number; display: string };
@@ -149,11 +150,12 @@ function Card({
   className?: string;
   label: string;
 }) {
+  const { t } = useLanguage();
   return (
     <section
-      aria-label={label}
+      aria-label={t(label)}
       className={cn(
-        'relative min-w-0 overflow-hidden rounded-[20px] border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6',
+        'relative min-w-0 overflow-hidden rounded-[20px] border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 xl:p-4',
         className,
       )}
     >
@@ -193,6 +195,7 @@ function MatchedValueCard({
   onOpen: AnalyticsBentoProps['onOpen'];
   onTip: (tip: TooltipState | null) => void;
 }) {
+  const { t } = useLanguage();
   const [ref, { w, h }] = useSize();
   const reduced = useReducedMotion();
   const [drawn, setDrawn] = React.useState(false);
@@ -228,12 +231,14 @@ function MatchedValueCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Matched value
+            {t('Matched value')}
           </p>
           <p className="mt-2 font-mono text-[32px] font-medium leading-none tracking-tight tabular-nums text-foreground">
             {total}
           </p>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">{currency} · selected currency</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
+            {t('{currency} - selected currency', { currency })}
+          </p>
         </div>
         <span className="rounded-md border border-border bg-secondary/50 px-2 py-1 font-mono text-[10px] font-medium tabular-nums text-muted-foreground">
           {currency}
@@ -242,10 +247,17 @@ function MatchedValueCard({
 
       {!hasValue ? (
         <div className="mt-4">
-          <EmptyChart message={`No matched value in ${currency} for this period.`} />
+          <EmptyChart
+            message={t('No matched value in {currency} for this period.', { currency })}
+          />
         </div>
       ) : (
-        <div ref={ref} className="relative mt-4 h-[144px]" role="img" aria-label={`Matched value in ${currency} over time`}>
+        <div
+          ref={ref}
+          className="relative mt-4 h-[144px] xl:mt-3 xl:h-[104px]"
+          role="img"
+          aria-label={t('Matched value in {currency} over time', { currency })}
+        >
           {w > 0 ? (
             <svg width={w} height={h} className="block overflow-visible">
               <defs>
@@ -329,8 +341,8 @@ function MatchedValueCard({
         </div>
       )}
       {series.length < 2 ? (
-        <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground">
-          One period of data; add another reconciliation run to see a trend.
+        <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground xl:mt-2">
+          {t('One period of data; add another reconciliation run to see a trend.')}
         </p>
       ) : null}
     </Card>
@@ -350,6 +362,7 @@ function ActivityCard({
   onOpen: AnalyticsBentoProps['onOpen'];
   onTip: (tip: TooltipState | null) => void;
 }) {
+  const { t } = useLanguage();
   const [ref, { w, h }] = useSize();
   const reduced = useReducedMotion();
   const [drawn, setDrawn] = React.useState(false);
@@ -378,33 +391,38 @@ function ActivityCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Reconciliation activity
+            {t('Reconciliation activity')}
           </p>
           <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
             {total}
           </p>
           <p className="mt-1.5 text-[11px] text-muted-foreground">
-            matched and exception findings · {currency}
+            {t('matched and exception findings - {currency}', { currency })}
           </p>
         </div>
         <div className="flex gap-3 text-[10px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <i className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR_MATCHED }} />
-            Matched
+            {t('Matched')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <i className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR_EXCEPTION }} />
-            Exceptions
+            {t('Exceptions')}
           </span>
         </div>
       </div>
 
       {!hasActivity ? (
         <div className="mt-4">
-          <EmptyChart message="No reconciliation activity in this period." />
+          <EmptyChart message={t('No reconciliation activity in this period.')} />
         </div>
       ) : (
-        <div ref={ref} className="relative mt-4 h-[150px]" role="img" aria-label="Matched versus exception findings over time">
+        <div
+          ref={ref}
+          className="relative mt-4 h-[150px] xl:mt-3 xl:h-[106px]"
+          role="img"
+          aria-label={t('Matched versus exception findings over time')}
+        >
           {w > 0 ? (
             <svg width={w} height={h} className="block overflow-visible">
               {[0, max / 2, max].map((tick) => {
@@ -495,8 +513,10 @@ function ActivityCard({
         </div>
       )}
       {series.length < 2 ? (
-        <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground">
-          One period of data; add another reconciliation run to see matched versus exception trends.
+        <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground xl:mt-2">
+          {t(
+            'One period of data; add another reconciliation run to see matched versus exception trends.',
+          )}
         </p>
       ) : null}
     </Card>
@@ -565,6 +585,7 @@ function ExceptionTreemap({
   onOpen: AnalyticsBentoProps['onOpen'];
   onTip: (tip: TooltipState | null) => void;
 }) {
+  const { t } = useLanguage();
   const [ref, { w, h }] = useSize();
   const nonZero = items.filter((item) => item.count > 0);
   const rects = w > 0 ? squarify(nonZero, 0, 0, w, h) : [];
@@ -574,22 +595,27 @@ function ExceptionTreemap({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            Exception breakdown
+            {t('Exception breakdown')}
           </p>
           <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
             {total}
           </p>
           <p className="mt-1.5 text-[11px] text-muted-foreground">
-            findings requiring review, grouped by type
+            {t('findings requiring review, grouped by type')}
           </p>
         </div>
       </div>
       {nonZero.length === 0 ? (
         <div className="mt-4">
-          <EmptyChart message="No exceptions in this period." />
+          <EmptyChart message={t('No exceptions in this period.')} />
         </div>
       ) : (
-        <div ref={ref} className="relative mt-4 h-[250px]" role="img" aria-label="Exception counts by type">
+        <div
+          ref={ref}
+          className="relative mt-4 h-[250px] xl:mt-3 xl:h-[174px]"
+          role="img"
+          aria-label={t('Exception counts by type')}
+        >
           {rects.map((rect) => {
             const color = STATUS_COLORS[rect.item.status] ?? '#667085';
             const showLabel = rect.w >= 80 && rect.h >= 44;
@@ -605,7 +631,7 @@ function ExceptionTreemap({
                   height: Math.max(0, rect.h - 4),
                   background: color,
                 }}
-                aria-label={`Open ${rect.item.label} findings`}
+                aria-label={t('Open {type} findings', { type: rect.item.label })}
                 onMouseEnter={(event) =>
                   onTip({
                     x: event.clientX,
@@ -649,6 +675,7 @@ function MonthlyPerformance({
   onOpen: AnalyticsBentoProps['onOpen'];
   onTip: (tip: TooltipState | null) => void;
 }) {
+  const { t } = useLanguage();
   const [ref, { w, h }] = useSize();
   const max = Math.max(...items.map((item) => Math.max(item.matched, item.exceptions)), 1);
   const top = 18;
@@ -661,21 +688,26 @@ function MonthlyPerformance({
     <Card label="Monthly performance" className="col-span-12 lg:col-span-5">
       <div>
         <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          Monthly performance
+          {t('Monthly performance')}
         </p>
         <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
           {activeMonths}
         </p>
         <p className="mt-1.5 text-[11px] text-muted-foreground">
-          {activeMonths === 1 ? 'month' : 'months'} with activity · matched vs exceptions
+          {t('{count} months with activity - matched vs exceptions', { count: activeMonths })}
         </p>
       </div>
       {items.length === 0 ? (
         <div className="mt-4">
-          <EmptyChart message="No monthly history in this period." />
+          <EmptyChart message={t('No monthly history in this period.')} />
         </div>
       ) : (
-        <div ref={ref} className="relative mt-4 h-[190px]" role="img" aria-label="Monthly matched versus exception volumes">
+        <div
+          ref={ref}
+          className="relative mt-4 h-[190px] xl:mt-3 xl:h-[136px]"
+          role="img"
+          aria-label={t('Monthly matched versus exception volumes')}
+        >
           {w > 0 ? (
             <svg width={w} height={h} className="block overflow-visible">
               {[0, max / 2, max].map((tick) => {
@@ -698,7 +730,7 @@ function MonthlyPerformance({
                       className="cursor-pointer"
                       tabIndex={0}
                       role="button"
-                      aria-label={`Open ${item.label} matched findings`}
+                      aria-label={t('Open {month} matched findings', { month: item.label })}
                       onMouseEnter={(event) =>
                         onTip({
                           x: event.clientX,
@@ -723,7 +755,7 @@ function MonthlyPerformance({
                       className="cursor-pointer"
                       tabIndex={0}
                       role="button"
-                      aria-label={`Open ${item.label} exception findings`}
+                      aria-label={t('Open {month} exception findings', { month: item.label })}
                       onMouseEnter={(event) =>
                         onTip({
                           x: event.clientX,
@@ -749,8 +781,10 @@ function MonthlyPerformance({
         </div>
       )}
       {!sufficientHistory ? (
-        <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted-foreground">
-          At least two months with reconciliation activity are needed before month-over-month comparisons are meaningful.
+        <p className="mt-3 border-t border-border pt-3 text-[10px] leading-relaxed text-muted-foreground xl:mt-2 xl:pt-2">
+          {t(
+            'At least two months with reconciliation activity are needed before month-over-month comparisons are meaningful.',
+          )}
         </p>
       ) : null}
     </Card>
@@ -770,7 +804,7 @@ export function AnalyticsBento({
 
   return (
     <div className={cn('relative', className)}>
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-4 xl:gap-3">
         <MatchedValueCard
           currency={currency}
           total={matchedValue.total}

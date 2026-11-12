@@ -152,4 +152,76 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
   await expect(page).toHaveURL(/\/findings\?/);
   await expect(page.getByRole('heading', { name: 'Amount discrepancy' })).toBeVisible();
   await expect(page.getByText('INV-1002').first()).toBeVisible();
+
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'New run' })).toHaveCount(0);
+  const homeCta = page.getByRole('main').getByRole('link', { name: 'New reconciliation' });
+  await expect(homeCta.locator('svg.lucide-plus')).toBeVisible();
+  const lightCtaColors = await homeCta.evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    color: getComputedStyle(element).color,
+  }));
+
+  await page.getByRole('switch', { name: 'Switch language to Bahasa Melayu' }).click();
+  await expect(page.getByRole('link', { name: 'Utama' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Tukar bahasa kepada Bahasa Inggeris' })).toBeVisible();
+  await page.getByRole('switch', { name: 'Tukar bahasa kepada Bahasa Inggeris' }).click();
+  await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Choose colour theme' }).click();
+  await page.getByRole('menuitem', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const darkColors = await page.evaluate(() => ({
+    body: getComputedStyle(document.body).backgroundColor,
+    sidebar: getComputedStyle(document.querySelector('aside')!).backgroundColor,
+    header: getComputedStyle(document.querySelector('header')!).backgroundColor,
+    search: getComputedStyle(document.querySelector('header input')!).backgroundColor,
+  }));
+  expect(darkColors.body).toBe('rgb(20, 20, 20)');
+  expect(darkColors.sidebar).toBe('rgb(0, 0, 0)');
+  expect(darkColors.header).toBe('rgb(20, 20, 20)');
+  expect(darkColors.search).toBe('rgb(43, 43, 43)');
+  const darkCtaColors = await homeCta.evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    color: getComputedStyle(element).color,
+  }));
+  expect(darkCtaColors.background).toBe(lightCtaColors.background);
+  expect(darkCtaColors.color).toBe('rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Choose colour theme' }).click();
+  await page.getByRole('menuitem', { name: 'System' }).click();
+  const systemPrefersDark = await page.evaluate(
+    () => window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  if (systemPrefersDark) {
+    await expect(page.locator('html')).toHaveClass(/dark/);
+  } else {
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+  }
+  await page.getByRole('button', { name: 'Choose colour theme' }).click();
+  await page.getByRole('menuitem', { name: 'Light' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+    ).toBeVisible();
+    for (const chart of [
+      'Matched value',
+      'Reconciliation activity',
+      'Exception breakdown',
+      'Monthly performance',
+    ]) {
+      const box = await page.getByRole('region', { name: chart }).boundingBox();
+      expect(box, `${chart} should be visible at ${viewport.width}x${viewport.height}`).not.toBeNull();
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    }
+  }
 });

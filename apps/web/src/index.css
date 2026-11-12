@@ -5,19 +5,19 @@
 @layer base {
   :root {
     --background: 220 20% 97%;
-    --foreground: 224 40% 10%;
+    --foreground: 0 0% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 224 40% 10%;
+    --card-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
     --popover-foreground: 224 40% 10%;
     --primary: 235 90% 32%;
     --primary-foreground: 0 0% 100%;
     --secondary: 220 14% 96%;
-    --secondary-foreground: 224 40% 10%;
+    --secondary-foreground: 0 0% 9%;
     --muted: 220 14% 96%;
     --muted-foreground: 220 9% 42%;
     --accent: 235 75% 96%;
-    --accent-foreground: 235 80% 28%;
+    --accent-foreground: 0 0% 9%;
     --destructive: 4 65% 44%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 13% 89%;
@@ -30,10 +30,64 @@
     --info: 217 72% 44%;
     --info-foreground: 0 0% 100%;
     --sidebar: 0 0% 100%;
-    --sidebar-foreground: 224 40% 12%;
-    --sidebar-muted: 220 9% 44%;
+    --sidebar-foreground: 0 0% 0%;
+    --sidebar-muted: 0 0% 38%;
     --sidebar-accent: 235 75% 96%;
+    --chart-matched: #08149c;
+    --chart-exception: #b54708;
+    --chart-amount: #b54708;
+    --chart-date: #b7791f;
+    --chart-supplier: #b42318;
+    --chart-currency: #912018;
+    --chart-duplicate-payment: #7a2e0e;
+    --chart-duplicate-invoice: #8b4513;
+    --chart-missing: #475467;
+    --chart-unmatched: #344054;
+    --chart-ambiguous: #667085;
     --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 0 0% 8%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 11%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 12%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 235 90% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 66%;
+    --accent: 0 0% 17%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 4 70% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 20%;
+    --input: 0 0% 24%;
+    --ring: 235 86% 68%;
+    --success: 152 56% 54%;
+    --success-foreground: 0 0% 8%;
+    --warning: 35 92% 62%;
+    --warning-foreground: 0 0% 8%;
+    --info: 210 90% 68%;
+    --info-foreground: 0 0% 8%;
+    --sidebar: 0 0% 0%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-muted: 0 0% 64%;
+    --sidebar-accent: 0 0% 15%;
+    --chart-matched: #93a4ff;
+    --chart-exception: #f79009;
+    --chart-amount: #f79009;
+    --chart-date: #fdb022;
+    --chart-supplier: #f97066;
+    --chart-currency: #f04438;
+    --chart-duplicate-payment: #f38744;
+    --chart-duplicate-invoice: #eea23e;
+    --chart-missing: #98a2b3;
+    --chart-unmatched: #b4bcc8;
+    --chart-ambiguous: #d0d5dd;
   }
 
   * {

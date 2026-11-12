@@ -16,14 +16,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { listExceptions } from '@/lib/api';
-import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
+import { formatDate, formatDateTime, formatMoney, statusLabel } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   isReconciliationStatus,
   type ExceptionListItem,
   type ExceptionListQuery,
   type ExceptionStatus,
-  type ReconciliationStatus,
 } from '@/types';
 
 const STATUS_TABS: Array<{ value: string; label: string }> = [
@@ -42,6 +42,7 @@ const STATUS_TONES: Record<ExceptionStatus, BadgeVariant> = {
 };
 
 export function ExceptionStatusBadge({ status }: { status: ExceptionStatus | string }) {
+  const { t } = useLanguage();
   const tone = STATUS_TONES[status as ExceptionStatus] ?? 'secondary';
   const label =
     {
@@ -50,25 +51,14 @@ export function ExceptionStatusBadge({ status }: { status: ExceptionStatus | str
       escalated: 'Escalated',
       resolved: 'Resolved',
     }[status] ?? status;
-  return <Badge variant={tone}>{label}</Badge>;
+  return <Badge variant={tone}>{t(label)}</Badge>;
 }
 
 function typeLabel(status: string): string {
   if (!isReconciliationStatus(status)) {
     return status;
   }
-  return {
-    matched: 'Matched',
-    amount_discrepancy: 'Amount discrepancy',
-    date_discrepancy: 'Date discrepancy',
-    supplier_mismatch: 'Supplier mismatch',
-    currency_mismatch: 'Currency mismatch',
-    duplicate_payment: 'Duplicate payment',
-    duplicate_invoice: 'Duplicate invoice',
-    missing_payment: 'Missing payment',
-    unmatched_payment: 'Unmatched payment',
-    ambiguous_match: 'Ambiguous match',
-  }[status as ReconciliationStatus];
+  return statusLabel(status);
 }
 
 function refOf(item: ExceptionListItem): string {
@@ -92,6 +82,7 @@ function queryFromParams(params: URLSearchParams): ExceptionListQuery {
 }
 
 export function ExceptionsPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const query = useMemo(() => queryFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
@@ -124,7 +115,7 @@ export function ExceptionsPage() {
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(reason instanceof Error ? reason.message : 'The exception inbox could not be loaded.');
+          setError(reason instanceof Error ? reason.message : t('The exception inbox could not be loaded.'));
         }
       })
       .finally(() => {
@@ -154,15 +145,14 @@ export function ExceptionsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Exception inbox</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t('Exception inbox')}</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            Review every unmatched or discrepant transaction, record your investigation and keep a
-            complete audit trail.
+            {t('Review every unmatched or discrepant transaction, record your investigation and keep a complete audit trail.')}
           </p>
         </div>
         <Link to="/search?types=exception" className={buttonVariants({ variant: 'outline' })}>
           <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
-          Search exceptions
+          {t('Search exceptions')}
         </Link>
       </div>
 
@@ -179,7 +169,7 @@ export function ExceptionsPage() {
                 : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
             )}
           >
-            {tab.label}
+            {t(tab.label)}
           </button>
         ))}
       </div>
@@ -199,28 +189,28 @@ export function ExceptionsPage() {
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search reference, invoice, payment or supplier"
-            aria-label="Search exceptions"
+            placeholder={t('Search reference, invoice, payment or supplier')}
+            aria-label={t('Search exceptions')}
           />
           <Input
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
-            placeholder="Period"
-            aria-label="Period filter"
+            placeholder={t('Period')}
+            aria-label={t('Period filter')}
             className="w-[130px]"
           />
           <Button type="submit" variant="outline">
-            Search
+            {t('Search')}
           </Button>
         </form>
         <div className="flex gap-2">
           <Select
-            aria-label="Currency filter"
+            aria-label={t('Currency filter')}
             value={searchParams.get('currency') ?? ''}
             onChange={(event) => updateParams({ currency: event.target.value || undefined })}
             className="w-[115px]"
           >
-            <option value="">Currency</option>
+            <option value="">{t('Currency')}</option>
             {['MYR', 'USD', 'EUR', 'INR', 'GBP'].map((currency) => (
               <option key={currency} value={currency}>
                 {currency}
@@ -228,12 +218,12 @@ export function ExceptionsPage() {
             ))}
           </Select>
           <Select
-            aria-label="Exception type filter"
+            aria-label={t('Exception type filter')}
             value={searchParams.get('exception_type') ?? ''}
             onChange={(event) => updateParams({ exception_type: event.target.value || undefined })}
             className="w-[180px]"
           >
-            <option value="">All findings</option>
+            <option value="">{t('All findings')}</option>
             {[
               'amount_discrepancy',
               'date_discrepancy',
@@ -251,21 +241,21 @@ export function ExceptionsPage() {
             ))}
           </Select>
           <Select
-            aria-label="Sort exceptions"
+            aria-label={t('Sort exceptions')}
             value={searchParams.get('sort') ?? 'updated'}
             onChange={(event) => updateParams({ sort: event.target.value })}
             className="w-[145px]"
           >
-            <option value="updated">Recently updated</option>
-            <option value="created">Newest</option>
-            <option value="amount">Largest amount</option>
+            <option value="updated">{t('Recently updated')}</option>
+            <option value="created">{t('Newest')}</option>
+            <option value="amount">{t('Largest amount')}</option>
           </Select>
         </div>
       </div>
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load exceptions</AlertTitle>
+          <AlertTitle>{t('Could not load exceptions')}</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
             <Button
@@ -275,7 +265,7 @@ export function ExceptionsPage() {
               onClick={() => setRefreshKey((value) => value + 1)}
             >
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -283,7 +273,7 @@ export function ExceptionsPage() {
 
       <div className="flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
         <span>
-          {loading ? 'Loading…' : `${total.toLocaleString()} exception${total === 1 ? '' : 's'}`}
+          {loading ? t('Loading…') : t('{count} exceptions', { count: total })}
         </span>
         {loading ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
       </div>
@@ -291,11 +281,13 @@ export function ExceptionsPage() {
       {!loading && !error && items.length === 0 ? (
         <EmptyState
           icon={ShieldAlert}
-          title="No exceptions in this view"
-          description="Every transaction is matched for the selected filters, or no reconciliation has produced findings yet."
+          title={t('No exceptions in this view')}
+          description={t(
+            'Every transaction is matched for the selected filters, or no reconciliation has produced findings yet.',
+          )}
           action={
             <Link to="/reconciliations/new" className={buttonVariants()}>
-              Start a reconciliation
+              {t('Start a reconciliation')}
             </Link>
           }
         />
@@ -304,12 +296,12 @@ export function ExceptionsPage() {
           <Table className="min-w-[900px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5">Exception</TableHead>
-                <TableHead>Finding</TableHead>
-                <TableHead>Transaction</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Updated</TableHead>
+                <TableHead className="pl-5">{t('Exception')}</TableHead>
+                <TableHead>{t('Finding')}</TableHead>
+                <TableHead>{t('Transaction')}</TableHead>
+                <TableHead>{t('Amount')}</TableHead>
+                <TableHead>{t('Status')}</TableHead>
+                <TableHead>{t('Updated')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -350,7 +342,7 @@ export function ExceptionsPage() {
                       to={`/reconciliations/${item.reconciliation_id}`}
                       className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
                     >
-                      View run
+                      {t('View run')}
                     </Link>
                   </TableCell>
                 </TableRow>
@@ -373,7 +365,7 @@ export function ExceptionsPage() {
               onClick={() => updateParams({ page: String(page - 1) })}
             >
               <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-              Previous
+              {t('Previous')}
             </Button>
             <Button
               size="sm"
@@ -381,7 +373,7 @@ export function ExceptionsPage() {
               disabled={page >= totalPages || loading}
               onClick={() => updateParams({ page: String(page + 1) })}
             >
-              Next
+              {t('Next')}
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </div>

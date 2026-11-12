@@ -1,4 +1,5 @@
 import { Check, X } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { MatchCriteria } from '@/types';
 
@@ -9,6 +10,7 @@ interface CriterionProps {
 }
 
 function Criterion({ ok, label, detail }: CriterionProps) {
+  const { t } = useLanguage();
   return (
     <div className="flex items-start gap-2">
       <span
@@ -19,10 +21,10 @@ function Criterion({ ok, label, detail }: CriterionProps) {
       </span>
       <div className="min-w-0">
         <dt className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          {label}
+          {t(label)}
         </dt>
         <dd className="mt-0.5 text-[12px] text-foreground">
-          {ok ? 'Matched' : 'Not matched'}
+          {ok ? t('Matched') : t('Not matched')}
           {detail ? (
             <>
               <span aria-hidden="true" className="text-muted-foreground">
@@ -38,15 +40,16 @@ function Criterion({ ok, label, detail }: CriterionProps) {
 }
 
 export function CriteriaChips({ criteria }: { criteria: MatchCriteria }) {
+  const { t } = useLanguage();
   const days = criteria.date_difference_days;
   const dateDetail =
-    days === null ? 'No date' : `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`;
+    days === null ? t('No date') : t('{count} days', { count: Math.abs(days) });
   const amountDetail =
     criteria.amount_variance === null
       ? undefined
       : criteria.currency_matched
-        ? `Variance ${criteria.amount_variance}`
-        : 'Not comparable across currencies';
+        ? t('Variance {amount}', { amount: criteria.amount_variance })
+        : t('Not comparable across currencies');
 
   return (
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -59,7 +62,7 @@ export function CriteriaChips({ criteria }: { criteria: MatchCriteria }) {
         <Criterion
           ok={false}
           label="Candidate matches"
-          detail={`${criteria.possible_match_count} possible invoices`}
+          detail={t('{count} possible invoices', { count: criteria.possible_match_count })}
         />
       ) : null}
     </dl>

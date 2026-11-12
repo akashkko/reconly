@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { CurrencyFlag } from '@/components/CurrencyFlag';
 import { CurrencySelect } from '@/components/CurrencySelect';
 import { formatAmount } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Summary } from '@/types';
 
@@ -40,6 +41,7 @@ function Metric({
 }
 
 export function SummaryCards({ summary }: { summary: Summary }) {
+  const { t } = useLanguage();
   const discrepancies =
     summary.amount_discrepancies +
     summary.date_discrepancies +
@@ -52,19 +54,19 @@ export function SummaryCards({ summary }: { summary: Summary }) {
 
   return (
     <section
-      aria-label="Reconciliation summary"
+      aria-label={t('Reconciliation summary')}
       className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border xl:grid-cols-5"
     >
       <Metric
-        label="Matched value"
+        label={t('Matched value')}
         className="col-span-2"
         action={
           <CurrencySelect value={selectedCurrency} onChange={setSelectedCurrency} />
         }
         detail={
           selectedAmount
-            ? `${summary.matched} matched invoice${summary.matched === 1 ? '' : 's'} in this run`
-            : `No matched value in ${selectedCurrency}`
+            ? t('{count} matched invoices in this run', { count: summary.matched })
+            : t('No matched value in {currency}', { currency: selectedCurrency })
         }
       >
         <div className="flex items-center gap-2">
@@ -78,29 +80,39 @@ export function SummaryCards({ summary }: { summary: Summary }) {
         </div>
         {selectedVariance ? (
           <p className="mt-1 text-[10px] text-warning">
-            Variance {formatAmount(selectedVariance)} {selectedCurrency}
+            {t('Variance {amount} {currency}', {
+              amount: formatAmount(selectedVariance),
+              currency: selectedCurrency,
+            })}
           </p>
         ) : null}
       </Metric>
       <Metric
-        label="Matched"
+        label={t('Matched')}
         value={String(summary.matched)}
-        detail={`${summary.invoices_total} invoices · ${summary.payments_total} payments in this run`}
+        detail={t('{invoices} invoices - {payments} payments in this run', {
+          invoices: summary.invoices_total,
+          payments: summary.payments_total,
+        })}
       />
       <Metric
-        label="Needs review"
+        label={t('Needs review')}
         value={String(summary.review_required)}
-        detail={`${summary.ambiguous_matches} ambiguous · ${duplicates} duplicate${
-          duplicates === 1 ? '' : 's'
-        } · ${summary.missing_payments + summary.unmatched_payments} missing/unmatched`}
+        detail={t('{ambiguous} ambiguous - {duplicates} duplicate - {missing} missing/unmatched', {
+          ambiguous: summary.ambiguous_matches,
+          duplicates,
+          missing: summary.missing_payments + summary.unmatched_payments,
+        })}
       />
       <Metric
-        label="Discrepancies"
+        label={t('Discrepancies')}
         className="col-span-2 xl:col-span-1"
         value={String(discrepancies)}
-        detail={`${summary.amount_discrepancies} amount · ${summary.date_discrepancies} date · ${
-          summary.supplier_mismatches + summary.currency_mismatches
-        } supplier/currency`}
+        detail={t('{amount} amount - {date} date - {supplier} supplier/currency', {
+          amount: summary.amount_discrepancies,
+          date: summary.date_discrepancies,
+          supplier: summary.supplier_mismatches + summary.currency_mismatches,
+        })}
       />
     </section>
   );

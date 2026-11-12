@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { listReconciliationPage, type ReconciliationListQuery } from '@/lib/api';
+import { useLanguage } from '@/lib/i18n';
 import { formatDateTime } from '@/lib/format';
 import type { ReconciliationListItem } from '@/types';
 
@@ -31,6 +32,7 @@ function queryFromParams(params: URLSearchParams): ReconciliationListQuery {
 }
 
 export function HistoryPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const paramsKey = searchParams.toString();
@@ -107,15 +109,14 @@ export function HistoryPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
-            Reconciliation history
+            {t('Reconciliation history')}
           </h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            Browse past runs by period, currency and outcome. Select two runs to compare their
-            latest results.
+            {t('Browse past runs by period, currency and outcome. Select two runs to compare their latest results.')}
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants()}>
-          New reconciliation
+          {t('New reconciliation')}
         </Link>
       </div>
 
@@ -131,21 +132,21 @@ export function HistoryPage() {
             <Input
               value={period}
               onChange={(event) => setPeriod(event.target.value)}
-              placeholder="Filter period, e.g. 2026-11"
-              aria-label="Period filter"
+              placeholder={t('Filter period, e.g. 2026-11')}
+              aria-label={t('Period filter')}
               className="w-[190px]"
             />
             <Button type="submit" variant="outline" size="sm">
-              Filter
+              {t('Filter')}
             </Button>
           </form>
           <Select
-            aria-label="Currency filter"
+            aria-label={t('Currency filter')}
             value={searchParams.get('currency') ?? ''}
             onChange={(event) => update({ currency: event.target.value || undefined })}
             className="w-[120px]"
           >
-            <option value="">Currency</option>
+            <option value="">{t('Currency')}</option>
             {['MYR', 'USD', 'EUR', 'INR', 'GBP'].map((currency) => (
               <option key={currency} value={currency}>
                 {currency}
@@ -153,22 +154,22 @@ export function HistoryPage() {
             ))}
           </Select>
           <Select
-            aria-label="Status filter"
+            aria-label={t('Status filter')}
             value={searchParams.get('status') ?? ''}
             onChange={(event) => update({ status: event.target.value || undefined })}
             className="w-[150px]"
           >
-            <option value="">Any outcome</option>
-            <option value="completed">Completed</option>
-            <option value="needs_review">Needs review</option>
+            <option value="">{t('Any outcome')}</option>
+            <option value="completed">{t('Completed')}</option>
+            <option value="needs_review">{t('Needs review')}</option>
           </Select>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] text-muted-foreground">
-            {selected.length}/2 selected
+            {t('{count}/2 selected', { count: selected.length })}
           </span>
           <Button size="sm" onClick={compare} disabled={selected.length !== 2}>
-            Compare runs
+            {t('Compare runs')}
             <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -176,17 +177,17 @@ export function HistoryPage() {
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load history</AlertTitle>
+          <AlertTitle>{t('Could not load history')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
 
       <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-        <span>{loading ? 'Loading…' : `${total.toLocaleString()} run${total === 1 ? '' : 's'}`}</span>
+        <span>{loading ? t('Loading…') : t('{count} runs', { count: total })}</span>
         {selected.length === 2 ? (
           <span className="inline-flex items-center gap-1 text-primary">
             <Check aria-hidden="true" className="h-3.5 w-3.5" />
-            Ready to compare
+            {t('Ready to compare')}
           </span>
         ) : null}
       </div>
@@ -196,11 +197,11 @@ export function HistoryPage() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={History}
-          title="No runs match these filters"
-          description="Adjust the period, currency or outcome filter, or start a new reconciliation."
+          title={t('No runs match these filters')}
+          description={t('Adjust the period, currency or outcome filter, or start a new reconciliation.')}
           action={
             <Link to="/reconciliations/new" className={buttonVariants()}>
-              Start a reconciliation
+              {t('Start a reconciliation')}
             </Link>
           }
         />
@@ -210,12 +211,12 @@ export function HistoryPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-10 pl-5">
-                  <span className="sr-only">Compare</span>
+                  <span className="sr-only">{t('Compare')}</span>
                 </TableHead>
-                <TableHead>Run</TableHead>
-                <TableHead>Outcome</TableHead>
-                <TableHead>Matched value</TableHead>
-                <TableHead className="pr-5 text-right">Open</TableHead>
+                <TableHead>{t('Run')}</TableHead>
+                <TableHead>{t('Outcome')}</TableHead>
+                <TableHead>{t('Matched value')}</TableHead>
+                <TableHead className="pr-5 text-right">{t('Open')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -226,7 +227,7 @@ export function HistoryPage() {
                       type="checkbox"
                       checked={selected.includes(item.id)}
                       onChange={() => toggleSelected(item.id)}
-                      aria-label={`Select run ${item.period_label ?? item.id.slice(0, 8)} for comparison`}
+                      aria-label={t('Select run {run} for comparison', { run: item.period_label ?? item.id.slice(0, 8) })}
                       className="h-4 w-4 rounded border-input accent-primary"
                     />
                   </TableCell>
@@ -235,7 +236,7 @@ export function HistoryPage() {
                       to={`/reconciliations/${item.id}`}
                       className="text-[13px] font-medium hover:text-primary hover:underline"
                     >
-                      {item.period_label ?? `Run ${item.id.slice(0, 8)}`}
+                      {item.period_label ?? t('Run {id}', { id: item.id.slice(0, 8) })}
                     </Link>
                     <p className="mt-1 text-[11px] text-muted-foreground">
                       {formatDateTime(item.created_at)} · {item.id.slice(0, 8)}
@@ -243,10 +244,10 @@ export function HistoryPage() {
                   </TableCell>
                   <TableCell>
                     <p className="text-[12px]">
-                      {item.summary.matched} of {item.summary.invoices_total} invoices matched
+                      {t('{matched} of {total} invoices matched', { matched: item.summary.matched, total: item.summary.invoices_total })}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {item.summary.review_required} need review
+                      {t('{count} need review', { count: item.summary.review_required })}
                     </p>
                   </TableCell>
                   <TableCell>
@@ -257,14 +258,14 @@ export function HistoryPage() {
                       <Link
                         to={`/reports?run=${item.id}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        aria-label={`Reports for ${item.period_label ?? item.id.slice(0, 8)}`}
+                        aria-label={t('Reports for {run}', { run: item.period_label ?? item.id.slice(0, 8) })}
                       >
                         <BarChart3 aria-hidden="true" className="h-4 w-4" />
                       </Link>
                       <Link
                         to={`/reconciliations/${item.id}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        aria-label={`Open reconciliation ${item.period_label ?? item.id.slice(0, 8)}`}
+                        aria-label={t('Open reconciliation {run}', { run: item.period_label ?? item.id.slice(0, 8) })}
                       >
                         <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
                       </Link>
@@ -280,7 +281,7 @@ export function HistoryPage() {
       {total > pageSize ? (
         <div className="flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
           <span>
-            Page {page} of {totalPages}
+            {t('Page {page} of {total}', { page, total: totalPages })}
           </span>
           <div className="flex gap-2">
             <Button
@@ -290,7 +291,7 @@ export function HistoryPage() {
               onClick={() => update({ page: String(page - 1) })}
             >
               <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-              Previous
+              {t('Previous')}
             </Button>
             <Button
               size="sm"
@@ -298,7 +299,7 @@ export function HistoryPage() {
               disabled={page >= totalPages || loading}
               onClick={() => update({ page: String(page + 1) })}
             >
-              Next
+              {t('Next')}
               <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </div>

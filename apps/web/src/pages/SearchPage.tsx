@@ -17,9 +17,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { searchRecords } from '@/lib/api';
+import { getActiveLanguage, translate, useLanguage } from '@/lib/i18n';
 import {
-  CURRENCY_NAMES,
   SUPPORTED_CURRENCIES,
+  currencyName,
   formatDate,
   formatMoney,
   statusLabel,
@@ -136,9 +137,9 @@ function statusText(item: SearchResultItem): string | null {
   if (!value) {
     return null;
   }
-  if (value === 'completed') return 'Completed';
-  if (value === 'needs_review') return 'Needs review';
-  if (value === 'imported') return 'Imported';
+  if (value === 'completed') return translate(getActiveLanguage(), 'Completed');
+  if (value === 'needs_review') return translate(getActiveLanguage(), 'Needs review');
+  if (value === 'imported') return translate(getActiveLanguage(), 'Imported');
   return isReconciliationStatus(value) ? statusLabel(value) : EXCEPTION_STATUS_LABELS[value] ?? value;
 }
 
@@ -156,6 +157,7 @@ function resultPath(item: SearchResultItem): string {
 }
 
 function ResultRow({ item }: { item: SearchResultItem }) {
+  const { t } = useLanguage();
   const status = statusText(item);
   return (
     <Link
@@ -163,18 +165,20 @@ function ResultRow({ item }: { item: SearchResultItem }) {
       className="group grid gap-3 border-b border-border px-4 py-3.5 transition-colors last:border-0 hover:bg-secondary/35 sm:grid-cols-[82px_minmax(0,1.6fr)_minmax(0,1fr)_150px_24px] sm:items-center sm:px-5"
     >
       <Badge variant="secondary" className="w-fit justify-center font-normal">
-        {TYPE_LABELS[item.record_type]}
+        {t(TYPE_LABELS[item.record_type])}
       </Badge>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-medium text-foreground">{item.reference}</p>
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {item.supplier_name ?? item.description ?? 'No supplier recorded'}
+          {item.supplier_name ?? item.description ?? t('No supplier recorded')}
         </p>
       </div>
       <div className="min-w-0">
-        <p className="truncate text-[12px] text-foreground">{status ?? 'No status'}</p>
+        <p className="truncate text-[12px] text-foreground">{status ?? t('No status')}</p>
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-          {item.period_label ? `Period ${item.period_label}` : item.source ?? '—'}
+          {item.period_label
+            ? t('Period {period}', { period: item.period_label })
+            : item.source ?? '—'}
         </p>
       </div>
       <div className="sm:text-right">
@@ -194,6 +198,7 @@ function ResultRow({ item }: { item: SearchResultItem }) {
 }
 
 export function SearchPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const [draft, setDraft] = useState<FilterDraft>(() => draftFromParams(searchParams));
@@ -225,7 +230,7 @@ export function SearchPage() {
       .catch((reason: unknown) => {
         if (active) {
           setData(null);
-          setError(reason instanceof Error ? reason.message : 'Search could not be completed.');
+          setError(reason instanceof Error ? reason.message : t('Search could not be completed.'));
         }
       })
       .finally(() => {
@@ -294,15 +299,14 @@ export function SearchPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Search</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t('Search')}</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            Find invoices, payments, reconciliation runs, exceptions and suppliers across your
-            history.
+            {t('Find invoices, payments, reconciliation runs, exceptions and suppliers across your history.')}
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants({ variant: 'outline' })}>
           <Search aria-hidden="true" className="h-3.5 w-3.5" />
-          New run
+          {t('New run')}
         </Link>
       </div>
 
@@ -321,23 +325,23 @@ export function SearchPage() {
           <Input
             value={draft.q}
             onChange={(event) => update('q', event.target.value)}
-            placeholder="Search by invoice number, payment reference, supplier, period or exception ID"
+            placeholder={t('Search by invoice number, payment reference, supplier, period or exception ID')}
             className="h-10 pl-9"
-            aria-label="Search query"
+            aria-label={t('Search query')}
           />
         </div>
         <Button type="submit" className="h-10">
-          Search
+          {t('Search')}
         </Button>
       </form>
 
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
         <span>
-          {loading ? 'Searching…' : data ? `${data.total.toLocaleString()} result${data.total === 1 ? '' : 's'}` : 'No results'}
+          {loading ? t('Searching…') : data ? t('{count} results', { count: data.total }) : t('No results')}
         </span>
         {hasFilters ? (
           <button type="button" className="font-medium text-primary hover:underline" onClick={reset}>
-            Clear filters
+            {t('Clear filters')}
           </button>
         ) : null}
       </div>
@@ -347,7 +351,7 @@ export function SearchPage() {
           <details open className="group">
             <summary className="flex cursor-pointer list-none items-center gap-2 border-b border-border px-4 py-3 text-[12px] font-semibold">
               <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
-              Filters
+              {t('Filters')}
               <ChevronDown
                 aria-hidden="true"
                 className="ml-auto h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-180"
@@ -355,7 +359,7 @@ export function SearchPage() {
             </summary>
             <div className="space-y-4 p-4">
               <fieldset className="space-y-2">
-                <legend className="text-[11px] font-medium text-muted-foreground">Record type</legend>
+                <legend className="text-[11px] font-medium text-muted-foreground">{t('Record type')}</legend>
                 {RECORD_TYPES.map((recordType) => (
                   <label key={recordType.value} className="flex items-center gap-2 text-[12px]">
                     <input
@@ -364,30 +368,30 @@ export function SearchPage() {
                       onChange={() => toggleType(recordType.value)}
                       className="h-3.5 w-3.5 rounded border-input accent-primary"
                     />
-                    {recordType.label}
+                    {t(recordType.label)}
                   </label>
                 ))}
               </fieldset>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Status</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Status')}</Label>
                 <Select value={draft.status} onChange={(event) => update('status', event.target.value)}>
-                  <option value="">Any status</option>
+                  <option value="">{t('Any status')}</option>
                   {STATUS_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {t(option.label)}
                     </option>
                   ))}
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Discrepancy type</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Discrepancy type')}</Label>
                 <Select
                   value={draft.discrepancy_type}
                   onChange={(event) => update('discrepancy_type', event.target.value)}
                 >
-                  <option value="">Any finding</option>
+                  <option value="">{t('Any finding')}</option>
                   {RECONCILIATION_STATUSES.filter((status) => status !== 'matched').map((status) => (
                     <option key={status} value={status}>
                       {statusLabel(status)}
@@ -397,12 +401,12 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Currency</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Currency')}</Label>
                 <Select value={draft.currency} onChange={(event) => update('currency', event.target.value)}>
-                  <option value="">All currencies</option>
+                  <option value="">{t('All currencies')}</option>
                   {SUPPORTED_CURRENCIES.map((currency) => (
                     <option key={currency} value={currency}>
-                      {currency} — {CURRENCY_NAMES[currency]}
+                      {currency} — {currencyName(currency)}
                     </option>
                   ))}
                 </Select>
@@ -410,7 +414,7 @@ export function SearchPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">From</Label>
+                  <Label className="text-[11px] text-muted-foreground">{t('From')}</Label>
                   <Input
                     type="date"
                     value={draft.date_from}
@@ -418,7 +422,7 @@ export function SearchPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">To</Label>
+                  <Label className="text-[11px] text-muted-foreground">{t('To')}</Label>
                   <Input
                     type="date"
                     value={draft.date_to}
@@ -429,7 +433,7 @@ export function SearchPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">Min amount</Label>
+                  <Label className="text-[11px] text-muted-foreground">{t('Min amount')}</Label>
                   <Input
                     inputMode="decimal"
                     value={draft.min_amount}
@@ -438,7 +442,7 @@ export function SearchPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[11px] text-muted-foreground">Max amount</Label>
+                  <Label className="text-[11px] text-muted-foreground">{t('Max amount')}</Label>
                   <Input
                     inputMode="decimal"
                     value={draft.max_amount}
@@ -449,7 +453,7 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Invoice number</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Invoice number')}</Label>
                 <Input
                   value={draft.invoice_number}
                   onChange={(event) => update('invoice_number', event.target.value)}
@@ -458,7 +462,7 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Payment reference</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Payment reference')}</Label>
                 <Input
                   value={draft.payment_reference}
                   onChange={(event) => update('payment_reference', event.target.value)}
@@ -467,7 +471,7 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Period</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Period')}</Label>
                 <Input
                   value={draft.period}
                   onChange={(event) => update('period', event.target.value)}
@@ -476,7 +480,7 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Supplier</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Supplier')}</Label>
                 <Input
                   value={draft.supplier}
                   onChange={(event) => update('supplier', event.target.value)}
@@ -485,11 +489,11 @@ export function SearchPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-[11px] text-muted-foreground">Sort by</Label>
+                <Label className="text-[11px] text-muted-foreground">{t('Sort by')}</Label>
                 <Select value={draft.sort} onChange={(event) => update('sort', event.target.value)}>
                   {SORT_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {t(option.label)}
                     </option>
                   ))}
                 </Select>
@@ -498,10 +502,10 @@ export function SearchPage() {
               <div className="flex gap-2 border-t border-border pt-4">
                 <Button type="button" size="sm" className="flex-1" onClick={() => apply()}>
                   <Filter aria-hidden="true" className="h-3.5 w-3.5" />
-                  Apply
+                  {t('Apply')}
                 </Button>
                 <Button type="button" size="sm" variant="outline" onClick={reset}>
-                  Clear
+                  {t('Clear')}
                 </Button>
               </div>
             </div>
@@ -511,7 +515,7 @@ export function SearchPage() {
         <section className="min-w-0 space-y-4">
           {error ? (
             <Alert variant="destructive">
-              <AlertTitle>Search could not be completed</AlertTitle>
+              <AlertTitle>{t('Search could not be completed')}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
@@ -526,11 +530,11 @@ export function SearchPage() {
           {!loading && data && data.items.length === 0 ? (
             <EmptyState
               icon={Search}
-              title="No records found"
-              description="Try a broader query or clear one of the filters. Search covers invoices, payments, reconciliations, exceptions and suppliers."
+              title={t('No records found')}
+              description={t('Try a broader query or clear one of the filters. Search covers invoices, payments, reconciliations, exceptions and suppliers.')}
               action={
                 <Button variant="outline" onClick={reset}>
-                  Clear filters
+                  {t('Clear filters')}
                 </Button>
               }
             />
@@ -547,7 +551,7 @@ export function SearchPage() {
           {data && data.total > data.page_size ? (
             <div className="flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
               <span>
-                Page {page} of {totalPages}
+                {t('Page {page} of {total}', { page, total: totalPages })}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -557,7 +561,7 @@ export function SearchPage() {
                   onClick={() => setPage(page - 1)}
                 >
                   <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-                  Previous
+                  {t('Previous')}
                 </Button>
                 <Button
                   size="sm"
@@ -565,7 +569,7 @@ export function SearchPage() {
                   disabled={page >= totalPages || loading}
                   onClick={() => setPage(page + 1)}
                 >
-                  Next
+                  {t('Next')}
                   <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                 </Button>
               </div>

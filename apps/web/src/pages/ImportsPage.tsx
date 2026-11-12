@@ -35,6 +35,7 @@ import {
 } from '@/lib/api';
 import { buildColumnMapping } from '@/lib/csv';
 import { formatDateTime } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ImportHistoryItem, ImportKind, ImportTemplate } from '@/types';
 
@@ -47,16 +48,17 @@ const TABS = [
 type Tab = (typeof TABS)[number]['value'];
 
 function HistoryTable({ items }: { items: ImportHistoryItem[] }) {
+  const { t } = useLanguage();
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
       <Table className="min-w-[760px]">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="pl-5">File</TableHead>
-            <TableHead>Kind</TableHead>
-            <TableHead>Rows</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Imported</TableHead>
+            <TableHead className="pl-5">{t('File')}</TableHead>
+            <TableHead>{t('Kind')}</TableHead>
+            <TableHead>{t('Rows')}</TableHead>
+            <TableHead>{t('Status')}</TableHead>
+            <TableHead>{t('Imported')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -71,18 +73,18 @@ function HistoryTable({ items }: { items: ImportHistoryItem[] }) {
               </TableCell>
               <TableCell>
                 <Badge variant="secondary" className="capitalize">
-                  {item.kind}
+                  {t(item.kind)}
                 </Badge>
               </TableCell>
               <TableCell>
                 <p className="font-mono text-[12px] tabular-nums">{item.row_count}</p>
                 {item.failed_rows > 0 ? (
-                  <p className="mt-0.5 text-[10px] text-destructive">{item.failed_rows} failed</p>
+                  <p className="mt-0.5 text-[10px] text-destructive">{t('{count} failed', { count: item.failed_rows })}</p>
                 ) : null}
               </TableCell>
               <TableCell>
                 <Badge variant={item.status === 'completed' ? 'success' : 'destructive'}>
-                  {item.status}
+                  {t(item.status)}
                 </Badge>
               </TableCell>
               <TableCell className="text-[12px] text-muted-foreground">
@@ -103,14 +105,14 @@ function TemplateList({
   templates: ImportTemplate[];
   onDelete: (template: ImportTemplate) => void;
 }) {
+  const { t } = useLanguage();
   if (templates.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border bg-card px-5 py-10 text-center">
         <Save aria-hidden="true" className="mx-auto h-5 w-5 text-muted-foreground" />
-        <p className="mt-3 text-[13px] font-medium">No templates yet</p>
+        <p className="mt-3 text-[13px] font-medium">{t('No templates yet')}</p>
         <p className="mx-auto mt-1 max-w-md text-[12px] leading-relaxed text-muted-foreground">
-          Open the Upload tab, choose a CSV and save its column mapping. Templates are reusable
-          for future imports of the same kind.
+          {t('Open the Upload tab, choose a CSV and save its column mapping. Templates are reusable for future imports of the same kind.')}
         </p>
       </div>
     );
@@ -145,7 +147,7 @@ function TemplateList({
               onClick={() => onDelete(template)}
             >
               <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-              Delete
+              {t('Delete')}
             </Button>
           </div>
         </div>
@@ -163,6 +165,7 @@ function ImportUploader({
   templates: ImportTemplate[];
   onTemplatesChanged: () => void;
 }) {
+  const { t } = useLanguage();
   const importer = useCsvImport(kind);
   const [templateName, setTemplateName] = useState('');
   const [templateBusy, setTemplateBusy] = useState(false);
@@ -196,7 +199,7 @@ function ImportUploader({
       setTemplateSaved(true);
       onTemplatesChanged();
     } catch (reason) {
-      setTemplateError(reason instanceof Error ? reason.message : 'The template could not be saved.');
+      setTemplateError(reason instanceof Error ? reason.message : t('The template could not be saved.'));
     } finally {
       setTemplateBusy(false);
     }
@@ -207,11 +210,11 @@ function ImportUploader({
       <div className="space-y-4">
         <FileMappingCard
           kind={kind}
-          title={kind === 'invoice' ? 'Supplier invoices' : 'Payments'}
+          title={kind === 'invoice' ? t('Supplier invoices') : t('Payments')}
           description={
             kind === 'invoice'
-              ? 'Required: invoice number, supplier, invoice date, amount and currency.'
-              : 'Required: supplier, payment date, amount and currency. Invoice reference improves matching.'
+              ? t('Required: invoice number, supplier, invoice date, amount and currency.')
+              : t('Required: supplier, payment date, amount and currency. Invoice reference improves matching.')
           }
           file={importer.file}
           headers={importer.headers}
@@ -238,17 +241,17 @@ function ImportUploader({
       <div className="space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle>Use a template</CardTitle>
-            <CardDescription>Apply a saved mapping to this upload.</CardDescription>
+            <CardTitle>{t('Use a template')}</CardTitle>
+            <CardDescription>{t('Apply a saved mapping to this upload.')}</CardDescription>
           </CardHeader>
           <CardContent>
             {relevantTemplates.length === 0 ? (
               <p className="text-[12px] text-muted-foreground">
-                No {kind} templates saved yet.
+                {t('No {kind} templates saved yet.', { kind: t(kind) })}
               </p>
             ) : (
               <Select
-                aria-label="Apply import template"
+                aria-label={t('Apply import template')}
                 value=""
                 onChange={(event) => {
                   const template = relevantTemplates.find((entry) => entry.id === event.target.value);
@@ -267,28 +270,28 @@ function ImportUploader({
               </Select>
             )}
             <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-              Templates only apply columns that exist in the selected file&apos;s header row.
+              {t('Templates only apply columns that exist in the selected file header row.')}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Save this mapping</CardTitle>
+            <CardTitle>{t('Save this mapping')}</CardTitle>
             <CardDescription>
-              Reuse the current column mapping on the next {kind} file.
+              {t('Reuse the current column mapping on the next {kind} file.', { kind: t(kind) })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor={`${kind}-template-name`} className="text-[11px] text-muted-foreground">
-                Template name
+                {t('Template name')}
               </Label>
               <Input
                 id={`${kind}-template-name`}
                 value={templateName}
                 onChange={(event) => setTemplateName(event.target.value)}
-                placeholder={kind === 'invoice' ? 'Monthly supplier invoices' : 'Monthly payments'}
+                placeholder={kind === 'invoice' ? t('Monthly supplier invoices') : t('Monthly payments')}
                 maxLength={100}
               />
             </div>
@@ -296,7 +299,7 @@ function ImportUploader({
             {templateSaved ? (
               <p className="inline-flex items-center gap-1 text-[11px] text-success">
                 <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                Template saved.
+                {t('Template saved.')}
               </p>
             ) : null}
             <Button
@@ -311,17 +314,17 @@ function ImportUploader({
               ) : (
                 <Save aria-hidden="true" className="h-3.5 w-3.5" />
               )}
-              Save mapping as template
+              {t('Save mapping as template')}
             </Button>
           </CardContent>
         </Card>
 
         <div className="rounded-lg border border-border bg-secondary/30 p-4 text-[11px] leading-relaxed text-muted-foreground">
-          After both files are uploaded, go to{' '}
+          {t('After both files are uploaded, go to')}{' '}
           <Link to="/reconciliations/new" className="font-medium text-primary hover:underline">
-            New reconciliation
+            {t('New reconciliation')}
           </Link>{' '}
-          to run the match. Import history keeps the original filename, row counts and status.
+          {t('to run the match. Import history keeps the original filename, row counts and status.')}
         </div>
       </div>
     </div>
@@ -329,6 +332,7 @@ function ImportUploader({
 }
 
 export function ImportsPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as Tab) || 'history';
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
@@ -351,7 +355,7 @@ export function ImportsPage() {
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(reason instanceof Error ? reason.message : 'Imports could not be loaded.');
+          setError(reason instanceof Error ? reason.message : t('Imports could not be loaded.'));
         }
       })
       .finally(() => {
@@ -381,7 +385,7 @@ export function ImportsPage() {
       await deleteImportTemplate(template.id);
       setTemplates((current) => current.filter((entry) => entry.id !== template.id));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The template could not be deleted.');
+      setError(reason instanceof Error ? reason.message : t('The template could not be deleted.'));
     }
   };
 
@@ -389,15 +393,14 @@ export function ImportsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Imports</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t('Imports')}</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            Upload invoice and payment CSVs, reuse column mappings and inspect every import before
-            it feeds a reconciliation.
+            {t('Upload invoice and payment CSVs, reuse column mappings and inspect every import before it feeds a reconciliation.')}
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants()}>
           <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-          New reconciliation
+          {t('New reconciliation')}
         </Link>
       </div>
 
@@ -414,18 +417,18 @@ export function ImportsPage() {
                 : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
             )}
           >
-            {tab.label}
+            {t(tab.label)}
           </button>
         ))}
       </div>
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Could not load imports</AlertTitle>
+          <AlertTitle>{t('Could not load imports')}</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
             <Button variant="outline" size="sm" className="mt-3" onClick={refreshTemplates}>
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -437,12 +440,12 @@ export function ImportsPage() {
         ) : history.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-card px-5 py-12 text-center">
             <UploadCloud aria-hidden="true" className="mx-auto h-5 w-5 text-muted-foreground" />
-            <p className="mt-3 text-[13px] font-medium">No imports yet</p>
+            <p className="mt-3 text-[13px] font-medium">{t('No imports yet')}</p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              Upload a CSV from the Upload tab to start building import history.
+              {t('Upload a CSV from the Upload tab to start building import history.')}
             </p>
             <Button variant="outline" size="sm" className="mt-4" onClick={() => setTab('upload')}>
-              Upload a file
+              {t('Upload a file')}
             </Button>
           </div>
         ) : (
@@ -458,7 +461,7 @@ export function ImportsPage() {
         <div className="space-y-4">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              Import type
+              {t('Import type')}
             </span>
             <div className="flex gap-1 rounded-md border border-border bg-card p-1">
               {(['invoice', 'payment'] as const).map((entry) => (
@@ -473,7 +476,7 @@ export function ImportsPage() {
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {entry === 'invoice' ? 'Invoices' : 'Payments'}
+                  {entry === 'invoice' ? t('Invoices') : t('Payments')}
                 </button>
               ))}
             </div>

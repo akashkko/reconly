@@ -7,7 +7,8 @@ import {
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { CurrencyFlag } from '@/components/CurrencyFlag';
-import { CURRENCY_NAMES, SUPPORTED_CURRENCIES } from '@/lib/format';
+import { SUPPORTED_CURRENCIES, currencyName } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 interface CurrencySelectProps {
@@ -18,6 +19,7 @@ interface CurrencySelectProps {
 const MENU_WIDTH = 208;
 
 export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -101,7 +103,7 @@ export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
       <button
         ref={buttonRef}
         type="button"
-        aria-label="Change display currency"
+        aria-label={t('Change display currency')}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={toggleMenu}
@@ -123,7 +125,7 @@ export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
             <div
               ref={menuRef}
               role="listbox"
-              aria-label="Display currency"
+              aria-label={t('Display currency')}
               onKeyDown={handleMenuKeyDown}
               style={{ position: 'fixed', top: position.top, left: position.left, width: MENU_WIDTH }}
               className="z-50 animate-fade-in rounded-md border border-border bg-card p-1 shadow-popover"
@@ -149,7 +151,7 @@ export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
                     <CurrencyFlag currency={currency} />
                     <span className="font-medium">{currency}</span>
                     <span className="ml-auto truncate text-[10px] text-muted-foreground">
-                      {CURRENCY_NAMES[currency]}
+                      {currencyName(currency)}
                     </span>
                     {selected ? (
                       <Check aria-hidden="true" className="h-3 w-3 shrink-0 text-primary" />

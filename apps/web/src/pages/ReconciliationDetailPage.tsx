@@ -9,6 +9,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError, exportUrl, getReconciliation } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import type { ReconciliationDetail } from '@/types';
 
@@ -33,6 +34,7 @@ function DetailSkeleton() {
 }
 
 export function ReconciliationDetailPage() {
+  const { t } = useLanguage();
   const { id } = useParams<{ id: string }>();
   const [detail, setDetail] = useState<ReconciliationDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ export function ReconciliationDetailPage() {
         setError(
           reason instanceof Error
             ? reason.message
-            : 'The reconciliation could not be loaded right now.',
+            : t('The reconciliation could not be loaded right now.'),
         );
       })
       .finally(() => {
@@ -96,12 +98,14 @@ export function ReconciliationDetailPage() {
     return (
       <EmptyState
         icon={FileQuestion}
-        title="Reconciliation not found"
-        description="This run does not exist, or it may have been removed. Check the history on Home."
+        title={t('Reconciliation not found')}
+        description={t(
+          'This run does not exist, or it may have been removed. Check the history on Home.',
+        )}
         action={
           <Link to="/" className={buttonVariants()}>
             <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-            Back to Home
+            {t('Back to Home')}
           </Link>
         }
       />
@@ -112,7 +116,7 @@ export function ReconciliationDetailPage() {
     return (
       <div className="space-y-4">
         <Alert variant="destructive">
-          <AlertTitle>Could not load this reconciliation</AlertTitle>
+          <AlertTitle>{t('Could not load this reconciliation')}</AlertTitle>
           <AlertDescription>
             <p>{error || 'An unexpected error occurred.'}</p>
             <Button
@@ -122,7 +126,7 @@ export function ReconciliationDetailPage() {
               onClick={() => setRefreshKey((value) => value + 1)}
             >
               <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-              Try again
+              {t('Try again')}
             </Button>
           </AlertDescription>
         </Alert>
@@ -131,7 +135,7 @@ export function ReconciliationDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Back to Home
+          {t('Back to Home')}
         </Link>
       </div>
     );
@@ -147,14 +151,14 @@ export function ReconciliationDetailPage() {
           className="inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
-          Home
+          {t('Home')}
         </Link>
 
         <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="text-[26px] font-semibold leading-tight tracking-tight">
-                Reconciliation
+                {t('Reconciliation')}
               </h1>
               <span className="font-mono text-[11px] text-muted-foreground">
                 {detail.id.slice(0, 8)}
@@ -162,9 +166,16 @@ export function ReconciliationDetailPage() {
             </div>
             <p className="mt-1.5 text-[13px] text-muted-foreground">
               {detail.period_label ? `${detail.period_label} · ` : ''}
-              {formatDateTime(detail.created_at)} · Window {detail.config.date_window_days} days ·
-              Tolerance {detail.config.amount_tolerance} · {detail.summary.invoices_total} invoices ·{' '}
-              {detail.summary.payments_total} payments
+              {t(
+                '{date} · Window {days} days · Tolerance {tolerance} · {invoices} invoices · {payments} payments',
+                {
+                  date: formatDateTime(detail.created_at),
+                  days: detail.config.date_window_days,
+                  tolerance: detail.config.amount_tolerance,
+                  invoices: detail.summary.invoices_total,
+                  payments: detail.summary.payments_total,
+                },
+              )}
             </p>
             <p className="mt-2 flex items-center gap-1.5 text-[12px]">
               <span
@@ -173,8 +184,8 @@ export function ReconciliationDetailPage() {
               />
               <span className={needsReview ? 'font-medium text-warning' : 'text-muted-foreground'}>
                 {needsReview
-                  ? `${detail.summary.review_required} findings need review`
-                  : 'No findings need review'}
+                  ? t('{count} findings need review', { count: detail.summary.review_required })
+                  : t('No findings need review')}
               </span>
             </p>
           </div>
@@ -185,14 +196,14 @@ export function ReconciliationDetailPage() {
               className={buttonVariants({ variant: 'outline' })}
             >
               <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
-              Exceptions
+              {t('Exceptions')}
             </Link>
             <Link
               to={`/reports?run=${detail.id}`}
               className={buttonVariants({ variant: 'outline' })}
             >
               <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-              Reports
+              {t('Reports')}
             </Link>
             <a
               href={exportUrl(detail.id)}
@@ -200,7 +211,7 @@ export function ReconciliationDetailPage() {
               className={buttonVariants({ variant: 'outline' })}
             >
               <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              Export CSV
+              {t('Export CSV')}
             </a>
           </div>
         </div>
