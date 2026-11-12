@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use reconciliation_core::model::{
     InvoiceRecord, MatchCriteria, PaymentRecord, ReconciliationConfig, ReconciliationResult,
     ReconciliationStatus, ReconciliationSummary,
@@ -26,6 +26,10 @@ pub struct ImportResponse {
     pub kind: String,
     pub original_filename: String,
     pub row_count: i32,
+    pub successful_rows: i32,
+    pub failed_rows: i32,
+    pub status: String,
+    pub file_hash: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -37,6 +41,12 @@ pub struct CreateReconciliationRequest {
     pub date_window_days: Option<u32>,
     #[serde(default)]
     pub amount_tolerance: Option<String>,
+    #[serde(default)]
+    pub period_label: Option<String>,
+    #[serde(default)]
+    pub period_start: Option<NaiveDate>,
+    #[serde(default)]
+    pub period_end: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -190,6 +200,8 @@ pub struct ResultDto {
     pub criteria: MatchCriteriaDto,
     pub explanation: String,
     pub review_required: bool,
+    pub exception_id: Option<Uuid>,
+    pub exception_status: Option<String>,
 }
 
 impl From<&ReconciliationResult> for ResultDto {
@@ -201,6 +213,8 @@ impl From<&ReconciliationResult> for ResultDto {
             criteria: MatchCriteriaDto::from(&result.criteria),
             explanation: result.explanation.clone(),
             review_required: result.review_required,
+            exception_id: None,
+            exception_status: None,
         }
     }
 }
@@ -210,6 +224,9 @@ pub struct ReconciliationDetailDto {
     pub id: Uuid,
     pub created_at: DateTime<Utc>,
     pub config: ConfigDto,
+    pub period_label: Option<String>,
+    pub period_start: Option<NaiveDate>,
+    pub period_end: Option<NaiveDate>,
     pub summary: SummaryDto,
     pub results: Vec<ResultDto>,
 }
@@ -221,12 +238,19 @@ pub struct ReconciliationListItemDto {
     pub invoice_import_id: Uuid,
     pub payment_import_id: Uuid,
     pub config: ConfigDto,
+    pub period_label: Option<String>,
+    pub period_start: Option<NaiveDate>,
+    pub period_end: Option<NaiveDate>,
+    pub overall_status: String,
     pub summary: SummaryDto,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ReconciliationListDto {
     pub items: Vec<ReconciliationListItemDto>,
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
 }
 
 pub fn status_from_str(value: &str) -> Result<ReconciliationStatus, String> {

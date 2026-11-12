@@ -160,6 +160,21 @@ C7 is used". Expected statuses are the exact API strings.
 | TC-101 | API | FR-035 | Currency `ABC` or inverted date range | GET `/analytics` | 400 `invalid_request` |
 | TC-102 | UI | FR-037 | Empty analytics response | Render Home | Empty/limited-history messages; no fabricated percentage or cross-currency total |
 
+## H2. Phase 3 workflows
+
+| ID | Level | Covers | Preconditions | Steps | Expected result |
+| --- | --- | --- | --- | --- | --- |
+| TC-110 | API | Search | Reconciled MYR data | GET `/search?q=INV-1001&types=invoice` | Invoice result with id/reference/currency; no cross-currency rows |
+| TC-111 | API | Search | Existing invoice | GET `/records/invoice/{id}` | Snapshot plus related reconciliation results |
+| TC-112 | API | Exceptions | Open exception | POST note, then PATCH to under_investigation | Note persisted; history has both entries |
+| TC-113 | API | Exceptions | Under investigation | PATCH back to open | Allowed transition succeeds |
+| TC-114 | API | Imports | Previously imported file | POST identical file | 409 `duplicate_import` with existing import details |
+| TC-115 | API | Templates | Valid invoice mapping | POST, PUT, DELETE template | 201/200/204 and list reflects changes |
+| TC-116 | API | Reports | Persisted run | GET summary CSV, matched XLSX, exceptions PDF | Correct content type and non-empty file; no cross-currency mix |
+| TC-117 | API | Comparison | Two runs | GET `/reconciliations/compare` | Matched/exception/unmatched metrics and deltas are currency-scoped |
+| TC-118 | API | Periods | Run with period fields | GET `/reconciliations?period=2026-08` | Only the matching period returns; total is correct |
+| TC-119 | E2E | Phase 3 | Rebuilt Compose stack | Upload, reconcile, report, duplicate override, template, exception note/status, compare | Every step succeeds in the browser; downloads are valid |
+
 ## I. Security and operations
 
 | ID | Level | Covers | Preconditions | Steps | Expected result |
@@ -184,6 +199,7 @@ C7 is used". Expected statuses are the exact API strings.
 | NFR-001 to NFR-004 (precision/performance) | TC-034 to TC-036, TC-071, TC-085 |
 | NFR-005 to NFR-011 (security) | TC-054, TC-055, TC-072 to TC-074, TC-090 to TC-094 |
 | NFR-012 to NFR-021 (ops/docs) | TC-069, TC-089, TC-096 |
+| Phase 3 workflows | TC-110 to TC-119 |
 
 Status coverage: every one of the ten statuses appears in TC-001 to TC-029.
 Boundary coverage: tolerance (TC-003, TC-004), date window (TC-005 to TC-008),

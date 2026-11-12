@@ -1,6 +1,10 @@
 pub mod analytics;
+pub mod exceptions;
 pub mod imports;
 pub mod reconciliations;
+pub mod reports;
+pub mod search;
+pub mod templates;
 
 use axum::{extract::State, Json};
 

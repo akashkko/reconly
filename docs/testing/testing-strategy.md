@@ -39,7 +39,7 @@ The `reconciliation-core` crate is implemented and has **49 passing tests**:
 | CSV import integration tests | 19 | `crates/reconciliation-core/tests/csv_tests.rs` |
 | Unit tests (normalisation + parser helpers) | 6 | `src/normalize.rs`, `src/csv_import.rs` |
 
-API (16 integration), frontend (53 unit/component) and Playwright E2E suites are implemented and run in CI.
+API (21 integration), frontend (56 unit/component) and Playwright E2E suites are implemented and run in CI. Phase 3 integration coverage includes search, record detail, exception notes/status history, duplicate imports, templates, periods, all report formats and run comparisons.
 This document defines the target stratification and gates.
 
 ## 3. Test pyramid

@@ -25,6 +25,7 @@ interface FileMappingCardProps {
   onMappingChange: (field: ColumnField, value: string) => void;
   onDateFormatChange: (value: string) => void;
   onUpload: () => void;
+  onForceUpload?: () => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -52,6 +53,7 @@ export function FileMappingCard({
   onMappingChange,
   onDateFormatChange,
   onUpload,
+  onForceUpload,
 }: FileMappingCardProps) {
   const [dragging, setDragging] = useState(false);
   const inputId = useId();
@@ -261,6 +263,16 @@ export function FileMappingCard({
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {upload.duplicate && onForceUpload ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2 border-destructive/30 bg-card text-destructive hover:bg-destructive/10"
+                  onClick={onForceUpload}
+                >
+                  Import anyway
+                </Button>
               ) : null}
             </div>
           ) : null}

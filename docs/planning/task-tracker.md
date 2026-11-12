@@ -47,7 +47,7 @@
 - [x] MYR-first multi-currency display with exact decimal string formatting.
 - [x] Loading, empty, error and success states.
 - [x] Responsive desktop/tablet/mobile layouts.
-- [x] Strict typecheck, 53 frontend tests and production build.
+- [x] Strict typecheck, 56 frontend tests and production build.
 - [x] Manual and automated browser walkthrough of the critical workflow.
 - [x] Home analytics with real backend aggregates, date/currency filters,
       currency-isolated charts and findings drill-down.
@@ -70,6 +70,26 @@
 - [x] PostgreSQL backup/restore scripts and a row-count-verified local restore
       drill.
 
+### Phase 3 workflow enhancements
+
+- [x] Global search across invoices, payments, reconciliations, exceptions and
+      suppliers with advanced filters and record detail.
+- [x] Persistent header search with debounce, suggestions and recent searches.
+- [x] Exception inbox with status, type, currency, supplier, date and text
+      filters; detail page with notes, resolution and audit history.
+- [x] Exception status transition rules, conflict handling and backfill from
+      existing non-matched results.
+- [x] Import history, SHA-256 duplicate detection, explicit force-import
+      override and reusable import templates.
+- [x] Reconciliation period labels/date ranges, history filters, and
+      currency-isolated period comparisons.
+- [x] CSV, XLSX and PDF reports for summaries, matched/unmatched records,
+      discrepancies, duplicates and exceptions.
+- [x] Migration `0003`, OpenAPI annotations and PostgreSQL integration coverage
+      for search, exceptions, templates, duplicates, reports and comparisons.
+- [x] Responsive Phase 3 navigation, loading/empty/error states, and extended
+      Playwright workflow.
+
 ## Outstanding
 
 - [ ] Deploy API/database to Railway and frontend to Vercel behind an
@@ -90,8 +110,8 @@
   been executed because it needs account credentials and project creation
   outside the repository.
 - Railway/Vercel deployment is documented but not executed.
-- The API has no human-review persistence endpoint; review flags are read-only
-  in the MVP.
+- Exception notes/history are intentionally single-user; there is no user
+  attribution until authentication is added.
 - The reconciliation handler runs CPU work on a blocking task, but there is no
   per-client rate limiting; public exposure still requires an edge access layer.
 
