@@ -203,7 +203,7 @@ export function GlobalSearch({ className }: { className?: string }) {
               }
             }}
             aria-label={t('Search invoices, payments, exceptions and reconciliations')}
-            placeholder={t('Search invoices, payments, exceptions…')}
+            placeholder={t('Search records')}
             className="h-10 w-full rounded-lg border border-input bg-card pl-9 pr-16 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground focus:border-primary/40 focus:ring-2 focus:ring-ring/15 dark:border-[#3a3a3a] dark:bg-[#2b2b2b]"
           />
           {value ? (

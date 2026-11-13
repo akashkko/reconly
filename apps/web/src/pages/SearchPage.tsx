@@ -325,7 +325,7 @@ export function SearchPage() {
           <Input
             value={draft.q}
             onChange={(event) => update('q', event.target.value)}
-            placeholder={t('Search by invoice number, payment reference, supplier, period or exception ID')}
+            placeholder={t('Search records')}
             className="h-10 pl-9"
             aria-label={t('Search query')}
           />

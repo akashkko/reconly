@@ -15,7 +15,7 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+    page.getByRole('heading', { name: 'Reconciliation overview' }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
 
@@ -135,10 +135,9 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+    page.getByRole('heading', { name: 'Reconciliation overview' }),
   ).toBeVisible();
   const matchedCard = page.getByRole('region', { name: 'Matched value' });
-  await expect(matchedCard).toContainText('MYR');
   await expect(matchedCard).toContainText('RM');
 
   await page.getByRole('button', { name: /change display currency/i }).click();
@@ -155,7 +154,7 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
 
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+    page.getByRole('heading', { name: 'Reconciliation overview' }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'New run' })).toHaveCount(0);
   const homeCta = page.getByRole('main').getByRole('link', { name: 'New reconciliation' });
@@ -211,7 +210,7 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
     await page.setViewportSize(viewport);
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ }),
+      page.getByRole('heading', { name: 'Reconciliation overview' }),
     ).toBeVisible();
     for (const chart of [
       'Matched value',

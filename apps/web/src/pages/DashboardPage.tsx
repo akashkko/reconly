@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus, RefreshCw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnalyticsBento } from '@/components/ui/analytics-bento';
 import { CurrencySelect } from '@/components/CurrencySelect';
+import { PairedMark } from '@/components/PairedMark';
 import { CurrencyTotals } from '@/components/CurrencyTotals';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,7 +22,6 @@ import {
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getAnalytics, listReconciliations } from '@/lib/api';
 import { formatDateTime, formatMoney, statusLabel } from '@/lib/format';
-import { getGreeting } from '@/lib/greeting';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type {
@@ -129,12 +129,12 @@ function RecentRuns({
   );
 
   return (
-    <Card>
+    <Card className="rounded-2xl">
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
           <h2 className="text-[15px] font-semibold tracking-tight">{t('Recent runs')}</h2>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
-            {t('Latest reconciliations across all currencies')}
+            {t('Latest runs across all currencies')}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={onRefresh} disabled={loading}>
@@ -178,8 +178,8 @@ function RecentRuns({
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-5">{t('Run')}</TableHead>
-              <TableHead>{t('Settings')}</TableHead>
-              <TableHead>{t('Outcome')}</TableHead>
+              <TableHead>{t('Criteria')}</TableHead>
+              <TableHead>{t('Result')}</TableHead>
               <TableHead>{t('Matched value')}</TableHead>
               <TableHead className="w-12 pr-5">
                 <span className="sr-only">{t('Open')}</span>
@@ -376,12 +376,15 @@ export function DashboardPage() {
     <div className="space-y-7 pt-6 sm:pt-10 xl:space-y-4 xl:pt-2">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[34px] font-semibold leading-[1.08] tracking-tight text-foreground sm:text-[40px] xl:text-[31px]">
-            {getGreeting(new Date(), language)}
-          </h1>
-          <p className="mt-3 max-w-2xl text-[14px] leading-relaxed text-muted-foreground xl:mt-2 xl:text-[13px]">
+          <div className="flex items-center gap-2">
+            <PairedMark className="h-5 w-5 text-primary" />
+            <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-foreground sm:text-[34px] xl:text-[30px]">
+              {t('Reconciliation overview')}
+            </h1>
+          </div>
+          <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
             {t(
-              "Here's your reconciliation overview. Track your matched value, reconciliation activity and exceptions across your supplier payments.",
+              'Matched invoice and payment pairs, open exceptions and review work for the selected period.',
             )}
           </p>
         </div>
@@ -394,9 +397,9 @@ export function DashboardPage() {
         </Link>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between xl:py-2.5">
+      <div className="flex flex-col gap-3 border-b border-border pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          <span className="text-[11px] font-medium text-muted-foreground">
             {t('Period')}
           </span>
           <Select
@@ -416,7 +419,7 @@ export function DashboardPage() {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          <span className="text-[11px] font-medium text-muted-foreground">
             {t('Currency')}
           </span>
           <CurrencySelect value={currency} onChange={setCurrency} />
