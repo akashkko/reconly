@@ -478,3 +478,73 @@ export interface ReconciliationComparison {
   compare: ComparisonSide;
   deltas: ComparisonDeltas;
 }
+
+export const APP_ROLES = [
+  'OWNER',
+  'ADMIN',
+  'FINANCE_MANAGER',
+  'FINANCE_EXECUTIVE',
+  'VIEWER',
+] as const;
+
+export type AppRole = (typeof APP_ROLES)[number];
+
+export interface MeUser {
+  id: string;
+  clerk_user_id: string;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  image_url: string | null;
+}
+
+export interface MeOrganization {
+  id: string;
+  clerk_org_id: string;
+  name: string;
+  status: string;
+  role: AppRole | null;
+  permissions: string[];
+}
+
+export interface MeResponse {
+  user: MeUser;
+  organization: MeOrganization | null;
+}
+
+export interface OrganizationMember {
+  membership_id: string;
+  user_id: string;
+  clerk_user_id: string;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  image_url: string | null;
+  role: AppRole;
+  status: string;
+  created_at: string;
+}
+
+export interface OrganizationInvitation {
+  id: string;
+  email_address?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface OrganizationInvitationList {
+  data?: OrganizationInvitation[];
+  total_count?: number;
+}
+
+export interface OrganizationAuditEntry {
+  id: string;
+  actor_clerk_user_id: string | null;
+  actor_role: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+}

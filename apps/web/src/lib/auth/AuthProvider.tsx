@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ClerkProvider, useAuth, useClerk, useOrganization } from '@clerk/react';
+import { ApiClientError, getMe, setAuthTokenGetter, setUnauthorizedHandler } from '@/lib/api';
+import {
+  AppAuthContext,
+  defaultAuthValue,
+  type ActiveOrganization,
+  type AppAuthValue,
+} from '@/lib/auth/context';
+import { shouldRedirectToSignIn, signInUrlFor } from '@/lib/auth/session';
+import { clearRecentSearches, shouldClearSearchesForScopeChange, type SearchScope } from '@/lib/recentSearches';
+import type { MeResponse } from '@/types';
+
+export const CLERK_PUBLISHABLE_KEY = (
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ?? ''
+).trim();
+
+export const clerkConfigured = CLERK_PUBLISHABLE_KEY.length > 0;
+
+const CLERK_APPEARANCE = {
+  variables: {
+    colorPrimary: 'hsl(235, 90%, 32%)',
+    borderRadius: '0.5rem',
+    fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+  },
+};
+
+function toAuthError(reason: unknown): ApiClientError {
+  if (reason instanceof ApiClientError) {
+    return reason;
+  }
+  return new ApiClientError(
+    0,
+    reason instanceof Error ? reason.message : 'Organization access could not be verified.',
+    'unknown_error',
+  );
+}
+
+export function ClerkAuthBridge({ children }: { children: ReactNode }) {
+  const { isLoaded, isSignedIn, userId, orgId, getToken } = useAuth();
+  const { organization } = useOrganization();
+  const clerk = useClerk();
+
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [meLoading, setMeLoading] = useState(true);
+  const [meError, setMeError] = useState<ApiClientError | null>(null);
+  const requestId = useRef(0);
+  const scopeRef = useRef<SearchScope | null>(null);
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return;
+    }
+    setAuthTokenGetter((options) => getToken(options));
+    return () => setAuthTokenGetter(null);
+  }, [getToken, isLoaded]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      const session = clerk.session;
+      if (shouldRedirectToSignIn(session?.status, Boolean(session))) {
+        const returnPath = `${window.location.pathname}${window.location.search}`;
+        window.location.assign(signInUrlFor(returnPath));
+      }
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clerk]);
+
+  const loadMe = useCallback(async () => {
+    const id = requestId.current + 1;
+    requestId.current = id;
+
+    if (!isLoaded || !isSignedIn) {
+      setMe(null);
+      setMeLoading(false);
+      setMeError(null);
+      return;
+    }
+
+    setMe(null);
+    setMeLoading(true);
+    setMeError(null);
+
+    try {
+      const next = await getMe();
+      if (requestId.current === id) {
+        setMe(next);
+        setMeLoading(false);
+      }
+    } catch (reason) {
+      if (requestId.current === id) {
+        setMe(null);
+        setMeError(toAuthError(reason));
+        setMeLoading(false);
+      }
+    }
+  }, [isLoaded, isSignedIn, orgId]);
+
+  useEffect(() => {
+    void loadMe();
+  }, [loadMe]);
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return;
+    }
+    const nextScope: SearchScope | null =
+      isSignedIn && userId ? { userId, orgId: orgId ?? null } : null;
+    if (shouldClearSearchesForScopeChange(scopeRef.current, nextScope)) {
+      clearRecentSearches();
+    }
+    scopeRef.current = nextScope;
+  }, [isLoaded, isSignedIn, orgId, userId]);
+
+  const refreshMe = useCallback(async () => {
+    await loadMe();
+  }, [loadMe]);
+
+  const activeOrganization = useMemo<ActiveOrganization | null>(() => {
+    if (organization) {
+      return { id: organization.id, name: organization.name };
+    }
+    if (me?.organization) {
+      return { id: me.organization.clerk_org_id, name: me.organization.name };
+    }
+    return null;
+  }, [me?.organization, organization]);
+
+  const value = useMemo<AppAuthValue>(
+    () => ({
+      clerkEnabled: true,
+      isLoaded,
+      isSignedIn: Boolean(isSignedIn),
+      userId: userId ?? null,
+      orgId: orgId ?? null,
+      activeOrganization,
+      sessionStatus: clerk.session?.status ?? null,
+      me,
+      meLoading,
+      meError,
+      refreshMe,
+    }),
+    [
+      activeOrganization,
+      clerk.session?.status,
+      isLoaded,
+      isSignedIn,
+      me,
+      meError,
+      meLoading,
+      orgId,
+      refreshMe,
+      userId,
+    ],
+  );
+
+  return <AppAuthContext.Provider value={value}>{children}</AppAuthContext.Provider>;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  if (!clerkConfigured) {
+    return <AppAuthContext.Provider value={defaultAuthValue}>{children}</AppAuthContext.Provider>;
+  }
+
+  return (
+    <ClerkProvider
+      publishableKey={CLERK_PUBLISHABLE_KEY}
+      afterSignOutUrl="/sign-in"
+      appearance={CLERK_APPEARANCE}
+    >
+      <ClerkAuthBridge>{children}</ClerkAuthBridge>
+    </ClerkProvider>
+  );
+}

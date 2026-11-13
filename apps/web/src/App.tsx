@@ -1,6 +1,10 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { RequireAuth, RequireOrganization } from '@/components/auth/RouteGuards';
 import { LegalShell } from '@/components/legal/LegalShell';
 import { AppShell } from '@/components/layout/AppShell';
+import { AccessDeniedPage } from '@/pages/AccessDeniedPage';
+import { SignInPage } from '@/pages/auth/SignInPage';
+import { SignUpPage } from '@/pages/auth/SignUpPage';
 import { ComparePage } from '@/pages/ComparePage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { ExceptionDetailPage } from '@/pages/ExceptionDetailPage';
@@ -14,16 +18,46 @@ import { SecurityPage } from '@/pages/legal/SecurityPage';
 import { TermsPage } from '@/pages/legal/TermsPage';
 import { NewReconciliationPage } from '@/pages/NewReconciliationPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { OrganizationOnboardingPage } from '@/pages/onboarding/OrganizationOnboardingPage';
 import { ReconciliationDetailPage } from '@/pages/ReconciliationDetailPage';
 import { RecordDetailPage } from '@/pages/RecordDetailPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { SearchPage } from '@/pages/SearchPage';
+import { MembersPage } from '@/pages/settings/MembersPage';
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AppShell />}>
+        <Route path="sign-in/*" element={<SignInPage />} />
+        <Route path="sign-up/*" element={<SignUpPage />} />
+
+        <Route
+          path="onboarding/organization"
+          element={
+            <RequireAuth>
+              <OrganizationOnboardingPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="access-denied"
+          element={
+            <RequireAuth>
+              <AccessDeniedPage />
+            </RequireAuth>
+          }
+        />
+
+        <Route
+          element={
+            <RequireAuth>
+              <RequireOrganization>
+                <AppShell />
+              </RequireOrganization>
+            </RequireAuth>
+          }
+        >
           <Route index element={<DashboardPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route path="findings" element={<FindingsPage />} />
@@ -36,8 +70,10 @@ export default function App() {
           <Route path="reconciliations/new" element={<NewReconciliationPage />} />
           <Route path="reconciliations/compare" element={<ComparePage />} />
           <Route path="reconciliations/:id" element={<ReconciliationDetailPage />} />
+          <Route path="settings/members" element={<MembersPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
+
         <Route element={<LegalShell />}>
           <Route path="legal/privacy" element={<PrivacyPage />} />
           <Route path="legal/terms" element={<TermsPage />} />

@@ -25,13 +25,15 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          <strong>Reconly does not set application cookies.</strong> The current code does not use
-          cookies for authentication, analytics, advertising, personalisation or tracking.
+          <strong>Clerk sets session cookies for authentication.</strong> Clerk is the identity
+          provider for sign-in, sessions and organization switching. Reconly does not set
+          analytics, advertising, personalisation or cross-site tracking cookies of its own.
         </p>
         <p>
           The current demo is hosted with Vercel (sin1, Singapore), Render (Singapore) and Neon
-          PostgreSQL (Asia Pacific, Singapore). Those providers may process request metadata or set
-          their own operational cookies outside the application code. Their current cookie, log and
+          PostgreSQL (Asia Pacific, Singapore). Clerk processes authentication and organization
+          data as an identity provider. Those providers may process request metadata or set their
+          own operational cookies outside the application code. Their current cookie, log and
           backup configuration should be confirmed in the provider dashboards.
         </p>
       </>
@@ -79,15 +81,19 @@ const sections: LegalSection[] = [
               </tr>
               <tr>
                 <td data-label="Key">
-                  <code>reconly.recent-searches</code>
+                  <code>reconly.recent-searches:&lt;user&gt;:&lt;organization&gt;</code>
                 </td>
                 <td data-label="Purpose">
-                  Shows up to five recent search terms in the global search menu.
+                  Shows up to five recent search terms in the global search menu for the current
+                  user and organization.
                 </td>
                 <td data-label="Typical content">
                   Text you typed into search, which may include supplier names.
                 </td>
-                <td data-label="Retention">Until cleared in the search menu or browser.</td>
+                <td data-label="Retention">
+                  Until cleared in the search menu, on sign-out or organization switch, or in the
+                  browser.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -146,9 +152,10 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          Because Reconly does not use application cookies, there is no cookie consent banner for
-          optional tracking. You can still manage or delete local storage and cookies through your
-          browser settings.
+          Clerk session cookies are required for signed-in use and are managed by Clerk. Reconly
+          does not use optional tracking cookies, so there is no cookie consent banner for optional
+          tracking. You can still manage or delete local storage and cookies through your browser
+          settings.
         </p>
         <p>
           Blocking Google Fonts may change the appearance of the interface. Clearing localStorage
@@ -177,7 +184,7 @@ const sections: LegalSection[] = [
 export function CookiePage() {
   usePageMetadata(
     'Cookie Notice | Reconly',
-    'Cookie and local storage notice for the Reconly portfolio demo, including the absence of application cookies and the use of localStorage and Google Fonts.',
+    'Cookie and local storage notice for the Reconly portfolio demo, including Clerk session cookies, localStorage and Google Fonts.',
   );
 
   return (

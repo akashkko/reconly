@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Download, FileQuestion, FileText, RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  FileQuestion,
+  FileText,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState } from '@/components/EmptyState';
 import { ResultsTable } from '@/components/ResultsTable';
@@ -7,7 +15,8 @@ import { SummaryCards } from '@/components/SummaryCards';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiClientError, exportUrl, getReconciliation } from '@/lib/api';
+import { ApiClientError, downloadReconciliationExport, getReconciliation } from '@/lib/api';
+import { reconciliationExportFilename, triggerBlobDownload } from '@/lib/download';
 import { formatDateTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -41,6 +50,28 @@ export function ReconciliationDetailPage() {
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+
+  const handleExport = async () => {
+    if (!detail) {
+      return;
+    }
+    setExporting(true);
+    setDownloadError('');
+    try {
+      const blob = await downloadReconciliationExport(detail.id);
+      triggerBlobDownload(blob, reconciliationExportFilename(detail.id));
+    } catch (reason) {
+      setDownloadError(
+        reason instanceof Error
+          ? reason.message
+          : t('The export could not be downloaded right now.'),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     if (!id) {
@@ -190,29 +221,34 @@ export function ReconciliationDetailPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to={`/exceptions?q=${encodeURIComponent(detail.period_label ?? detail.id.slice(0, 8))}`}
-              className={buttonVariants({ variant: 'outline' })}
-            >
-              <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('Exceptions')}
-            </Link>
-            <Link
-              to={`/reports?run=${detail.id}`}
-              className={buttonVariants({ variant: 'outline' })}
-            >
-              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('Reports')}
-            </Link>
-            <a
-              href={exportUrl(detail.id)}
-              download={`reconciliation-${detail.id}.csv`}
-              className={buttonVariants({ variant: 'outline' })}
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5" />
-              {t('Export CSV')}
-            </a>
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Link
+                to={`/exceptions?q=${encodeURIComponent(detail.period_label ?? detail.id.slice(0, 8))}`}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('Exceptions')}
+              </Link>
+              <Link
+                to={`/reports?run=${detail.id}`}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                <FileText aria-hidden="true" className="h-3.5 w-3.5" />
+                {t('Reports')}
+              </Link>
+              <Button variant="outline" onClick={() => void handleExport()} disabled={exporting}>
+                {exporting ? (
+                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                {t('Export CSV')}
+              </Button>
+            </div>
+            {downloadError ? (
+              <p className="text-[12px] text-destructive">{downloadError}</p>
+            ) : null}
           </div>
         </div>
       </div>

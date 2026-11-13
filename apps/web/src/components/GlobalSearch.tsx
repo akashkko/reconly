@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock3, Loader2, Search, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { searchRecords } from '@/lib/api';
+import { useAppAuth } from '@/lib/auth/context';
 import { formatDate } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n';
+import {
+  clearRecentSearches,
+  readRecentSearches,
+  rememberRecentSearch,
+} from '@/lib/recentSearches';
 import { cn } from '@/lib/utils';
 import type { SearchResultItem } from '@/types';
-
-const RECENT_KEY = 'reconly.recent-searches';
-const RECENT_LIMIT = 5;
 
 const TYPE_LABELS: Record<SearchResultItem['record_type'], string> = {
   invoice: 'Invoice',
@@ -17,31 +20,6 @@ const TYPE_LABELS: Record<SearchResultItem['record_type'], string> = {
   exception: 'Exception',
   supplier: 'Supplier',
 };
-
-function readRecent(): string[] {
-  try {
-    const raw = window.localStorage.getItem(RECENT_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter((value): value is string => typeof value === 'string').slice(0, RECENT_LIMIT);
-  } catch {
-    return [];
-  }
-}
-
-function remember(value: string) {
-  const normalized = value.trim();
-  if (!normalized) {
-    return;
-  }
-  const next = [normalized, ...readRecent().filter((entry) => entry !== normalized)].slice(
-    0,
-    RECENT_LIMIT,
-  );
-  window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-}
 
 function resultPath(item: SearchResultItem): string {
   if (item.record_type === 'reconciliation') {
@@ -64,8 +42,13 @@ function resultMeta(item: SearchResultItem): string {
 
 export function GlobalSearch({ className }: { className?: string }) {
   const { t } = useLanguage();
+  const auth = useAppAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const scope = useMemo(
+    () => ({ userId: auth.userId, orgId: auth.orgId }),
+    [auth.orgId, auth.userId],
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [value, setValue] = useState('');
@@ -73,10 +56,11 @@ export function GlobalSearch({ className }: { className?: string }) {
   const [items, setItems] = useState<SearchResultItem[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
 
   useEffect(() => {
-    setRecent(readRecent());
-  }, []);
+    setRecent(readRecentSearches(scope));
+  }, [scope]);
 
   useEffect(() => {
     setOpen(false);
@@ -106,12 +90,14 @@ export function GlobalSearch({ className }: { className?: string }) {
     const query = value.trim();
     if (query.length < 2) {
       setItems([]);
+      setSearchError('');
       setLoading(false);
       return;
     }
 
     let active = true;
     setLoading(true);
+    setSearchError('');
     const timer = window.setTimeout(() => {
       searchRecords({ q: query, page_size: 6 })
         .then((response) => {
@@ -119,9 +105,14 @@ export function GlobalSearch({ className }: { className?: string }) {
             setItems(response.items);
           }
         })
-        .catch(() => {
+        .catch((reason: unknown) => {
           if (active) {
             setItems([]);
+            setSearchError(
+              reason instanceof Error
+                ? reason.message
+                : t('Search could not be completed.'),
+            );
           }
         })
         .finally(() => {
@@ -140,8 +131,8 @@ export function GlobalSearch({ className }: { className?: string }) {
   const goToFullSearch = () => {
     const query = value.trim();
     if (query) {
-      remember(query);
-      setRecent(readRecent());
+      rememberRecentSearch(scope, query);
+      setRecent(readRecentSearches(scope));
     }
     setOpen(false);
     navigate(`/search${query ? `?q=${encodeURIComponent(query)}` : ''}`);
@@ -149,7 +140,7 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const selectResult = (item: SearchResultItem) => {
     if (item.record_type === 'supplier' || value.trim()) {
-      remember(item.record_type === 'supplier' ? item.reference : value);
+      rememberRecentSearch(scope, item.record_type === 'supplier' ? item.reference : value);
     }
     setOpen(false);
     navigate(resultPath(item));
@@ -157,8 +148,8 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const chooseRecent = (entry: string) => {
     setValue(entry);
-    remember(entry);
-    setRecent(readRecent());
+    rememberRecentSearch(scope, entry);
+    setRecent(readRecentSearches(scope));
     setOpen(true);
     inputRef.current?.focus();
   };
@@ -237,7 +228,7 @@ export function GlobalSearch({ className }: { className?: string }) {
               type="button"
               className="text-[10px] text-muted-foreground hover:text-foreground"
               onClick={() => {
-                window.localStorage.removeItem(RECENT_KEY);
+                clearRecentSearches();
                 setRecent([]);
               }}
             >
@@ -267,6 +258,8 @@ export function GlobalSearch({ className }: { className?: string }) {
               <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
               {t('Searching…')}
             </div>
+          ) : searchError ? (
+            <div className="px-3 py-4 text-[12px] text-destructive">{searchError}</div>
           ) : items.length === 0 ? (
             <div className="px-3 py-4 text-[12px] text-muted-foreground">
               {t('No records matched “{query}”.', { query: value.trim() })}

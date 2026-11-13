@@ -72,9 +72,10 @@ const sections: LegalSection[] = [
       <>
         <p>
           You are responsible for ensuring that you have the rights and lawful basis to provide any
-          content you upload. Because the demo has no authentication, a deployment may be accessible
-          to anyone who can reach it, and uploaded content may be viewed, modified, exported or
-          deleted by others.
+          content you upload. Reconly uses Clerk for authentication and organization-scoped access,
+          and uploaded content is normally limited to members of the active organization. The demo
+          is still a portfolio project: do not treat uploaded content as confidential, and do not
+          upload real financial records or personal data.
         </p>
         <p>
           If you upload content despite the restriction in these terms, you grant the project
@@ -121,10 +122,11 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          The demo may rely on third-party services for hosting, database, font delivery and source
-          hosting, including Vercel (sin1, Singapore), Render (Singapore), Neon PostgreSQL (Asia
-          Pacific, Singapore), Google Fonts and GitHub where those services are used. Those services
-          are governed by their own terms and privacy notices.
+          The demo may rely on third-party services for hosting, database, font delivery,
+          authentication and source hosting, including Vercel (sin1, Singapore), Render
+          (Singapore), Neon PostgreSQL (Asia Pacific, Singapore), Clerk, Google Fonts and GitHub
+          where those services are used. Those services are governed by their own terms and privacy
+          notices.
         </p>
         <p>
           The project does not control third-party availability, processing locations or security
