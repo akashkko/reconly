@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.0 |
+| Version | 1.1 |
 | Effective date | 13 November 2026 |
 | Status | Portfolio/demo terms |
 | Review status | Not legal advice; professional review required before commercial use |
@@ -60,10 +60,10 @@ explanations and exports may be incomplete or incorrect. Verify any output befor
 
 ## 7. Third-party services
 
-The demo may rely on Vercel, Render, Neon or Supabase, Google Fonts, GitHub or other providers for
-hosting, database, font delivery and source hosting. Those services are governed by their own terms
-and privacy notices. The project does not control their availability, processing locations or
-security practices.
+The demo may rely on Vercel (sin1, Singapore), Render (Singapore), Neon PostgreSQL (Asia Pacific,
+Singapore), Google Fonts, GitHub or other providers for hosting, database, font delivery and source
+hosting. Those services are governed by their own terms and privacy notices. The project does not
+control their availability, processing locations or security practices.
 
 ## 8. Availability and changes
 

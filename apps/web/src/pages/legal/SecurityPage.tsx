@@ -82,8 +82,8 @@ const sections: LegalSection[] = [
             a verified user.
           </li>
           <li>
-            No hosted backup/restore verification or verified production hosting configuration in
-            this repository.
+            No hosted backup/restore verification. The production hosts and regions are documented;
+            the providers' platform backup configuration remains unverified.
           </li>
         </ul>
         <p>
@@ -119,16 +119,15 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          The local Compose stack runs on the machine where it is started. The repository's
-          deployment guide supports a Vercel frontend, a Render API and a Neon or Supabase
-          PostgreSQL database. A live hosted deployment, its provider, region and backup
-          configuration are not verified by this repository.
+          The current demo is deployed with Vercel in region sin1 (Singapore) for the frontend,
+          Render in Singapore (Southeast Asia) for the API, and Neon PostgreSQL in Asia Pacific
+          (Singapore) for the database.
         </p>
         <p>
-          Where Vercel, Render, Neon, Supabase or Google Fonts are used, data may be processed
-          outside Malaysia. The operator must confirm the active hosting region and any transfer
-          safeguards before real personal data is processed. The demo does not claim that data is
-          stored in Malaysia.
+          Application data is therefore processed in Singapore, outside Malaysia. Vercel's global
+          CDN and Google Fonts may process request metadata in other locations. Platform backup and
+          log-retention configuration still requires operator confirmation. The demo does not claim
+          that data is stored in Malaysia.
         </p>
       </>
     ),

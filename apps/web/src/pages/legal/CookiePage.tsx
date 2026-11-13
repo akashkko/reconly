@@ -29,10 +29,10 @@ const sections: LegalSection[] = [
           cookies for authentication, analytics, advertising, personalisation or tracking.
         </p>
         <p>
-          Hosting or infrastructure providers may process request metadata or set their own
-          operational cookies outside the application code. The active deployment and its provider
-          configuration must be confirmed by the operator. This repository does not verify a live
-          hosted deployment.
+          The current demo is hosted with Vercel (sin1, Singapore), Render (Singapore) and Neon
+          PostgreSQL (Asia Pacific, Singapore). Those providers may process request metadata or set
+          their own operational cookies outside the application code. Their current cookie, log and
+          backup configuration should be confirmed in the provider dashboards.
         </p>
       </>
     ),

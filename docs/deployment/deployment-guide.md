@@ -6,9 +6,11 @@
 | Last updated | 2026-11-12 |
 | Related | [Architecture](../architecture/architecture.md) · [CI/testing](../testing/testing-strategy.md) · [Roadmap](../planning/roadmap.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
-> **Current portfolio deployment:** Vercel frontend + Render API + Neon/Supabase
-> PostgreSQL. Use the
-> [Vercel + Render + Neon/Supabase runbook](render-supabase-neon.md) and the
+> **Current portfolio deployment:** Vercel region `sin1` (Singapore) serving
+> `https://reconly-mu.vercel.app`, Render Singapore (Southeast Asia) serving
+> `https://reconly-api-1.onrender.com`, and Neon PostgreSQL in Asia Pacific
+> (Singapore). Use the
+> [Vercel + Render + Neon runbook](render-supabase-neon.md) and the
 > repository-root `render.yaml`. The Railway sections below remain as an
 > alternative deployment path.
 
@@ -17,8 +19,8 @@
 | Environment | Purpose | Frontend | API | Database |
 | --- | --- | --- | --- | --- |
 | Local | Development and tests | Vite dev server (`5173`) | `cargo run` (`8080`) | Docker Compose PostgreSQL 16 (`5433`) |
-| Preview | Pull-request review | Vercel preview deployment | Railway staging service (optional) | Railway staging database |
-| Production | MVP demo / single-user use | Vercel production | Railway production service | Railway PostgreSQL 16 |
+| Preview | Pull-request review | Vercel preview deployment | Render service (optional) | Neon branch or staging database |
+| Production | MVP demo / single-user use | Vercel `sin1` (Singapore) | Render Singapore (Southeast Asia) | Neon PostgreSQL, Asia Pacific (Singapore) |
 
 There is no authentication. Production must be treated as a single-user,
 privately shared deployment, not a public multi-tenant service.
@@ -31,7 +33,8 @@ privately shared deployment, not a public multi-tenant service.
   `cargo install sqlx-cli --no-default-features --features postgres,rustls`.
 - Node.js 20 LTS or newer and npm.
 - Docker Desktop (local PostgreSQL).
-- Accounts on Railway (API + PostgreSQL) and Vercel (frontend) for deployment.
+- Accounts on Render (API), Neon (PostgreSQL) and Vercel (frontend) for the
+  current deployment. Railway remains an alternative path.
 - On Windows, prepend the GNU toolchain and MinGW `bin` directories to `PATH`
   before running Cargo, as documented in `AGENTS.md`.
 
@@ -290,7 +293,7 @@ required before tagging the release.
 - [ ] No `.env`, token, credential or production data in the repository or CI
       logs.
 - [ ] `CORS_ALLOWED_ORIGINS` contains exact production origins only; no `*`.
-- [ ] TLS enforced by Vercel and Railway; no plaintext public API traffic.
+- [ ] TLS enforced by Vercel, Render and Neon; no plaintext public API traffic.
 - [ ] Upload limits (10 MB, 10,000 rows) enforced server-side and at the proxy
       where possible.
 - [ ] Parameterised SQL only; no user input interpolated into queries.
@@ -322,7 +325,7 @@ required before tagging the release.
    tests, Docker build.
 2. Take a database backup.
 3. Run migrations against staging; smoke test.
-4. Deploy the API to Railway; verify `/health`.
+4. Deploy the API to Render; verify `/health` and `/ready`.
 5. Deploy the web app to Vercel; verify CORS and the critical path.
 6. Run the incident-safe smoke: upload sample data, reconcile, open a result,
    export CSV, open history.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.0 |
+| Version | 1.1 |
 | Effective date | 13 November 2026 |
 | Status | Portfolio/demo disclosure |
 | Review status | Not legal or security certification; professional review required before commercial use |
@@ -48,8 +48,8 @@ filename, file hash and column mapping. Exports are generated from stored data.
 - No user-facing deletion, retention or data-subject request workflow.
 - No authenticated identity in exception history; notes and status changes are not tied to a verified
   user.
-- No hosted backup/restore verification or verified production hosting configuration in this
-  repository.
+- No hosted backup/restore verification. The production hosts and regions are documented; the
+  providers' platform backup configuration remains unverified.
 
 These limitations mean the demo must not be used with real data, even if a deployment adds HTTPS or an
 access-controlled network.
@@ -67,13 +67,14 @@ container or hosting configuration.
 
 ## Hosting and cross-border processing
 
-The local Compose stack runs on the machine where it is started. The repository's deployment guide
-supports a Vercel frontend, a Render API and a Neon or Supabase PostgreSQL database. A live hosted
-deployment, its provider, region and backup configuration are not verified by this repository.
+The current demo is deployed with Vercel in region sin1 (Singapore) for the frontend, Render in
+Singapore (Southeast Asia) for the API, and Neon PostgreSQL in Asia Pacific (Singapore) for the
+database.
 
-Where Vercel, Render, Neon, Supabase or Google Fonts are used, data may be processed outside Malaysia.
-The operator must confirm the active hosting region and any transfer safeguards before real personal
-data is processed. Reconly does not claim that data is stored in Malaysia.
+Application data is therefore processed in Singapore, outside Malaysia. Vercel's global CDN and
+Google Fonts may process request metadata in other locations. Platform backup and log-retention
+configuration still requires operator confirmation. Reconly does not claim that data is stored in
+Malaysia.
 
 ## No certifications or compliance claims
 

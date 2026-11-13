@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Portfolio/demo documents |
-| Version | 1.0 |
+| Version | 1.1 |
 | Effective date | 13 November 2026 |
 | Public routes | `/legal/privacy`, `/legal/terms`, `/legal/cookies`, `/legal/security` |
 | Review status | Not lawyer-approved; professional review required before commercial use |
@@ -32,6 +32,14 @@ The current application has no authentication, user accounts or per-user authori
 deployment can allow anyone who can reach the API to read, change, export or delete data. CORS is
 not access control. The demo is not suitable for real financial data.
 
+## Confirmed deployment
+
+- Frontend: Vercel, region `sin1` (Singapore), `https://reconly-mu.vercel.app`.
+- API: Render, Singapore (Southeast Asia), `https://reconly-api-1.onrender.com`.
+- Database: Neon PostgreSQL, Asia Pacific (Singapore), project `dry-glitter-70043380`.
+- Application processing occurs in Singapore, outside Malaysia. Vercel CDN and Google Fonts may
+  process request metadata outside Singapore.
+
 ## Actual data map
 
 | Area | Current implementation |
@@ -40,8 +48,9 @@ not access control. The demo is not suitable for real financial data.
 | Web server logs | Nginx access logging is enabled in the supplied image; it may record IP, time, request URL, status, referrer and user-agent. |
 | Application logs | Rust/Tracing logs at configured level; not designed to log CSV payloads, supplier names, amounts or references. |
 | Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes and status history in PostgreSQL. Raw CSV files are not retained as separate files by the application. |
-| Database | PostgreSQL 16; local Docker volume in Compose. The deployment guide supports Neon or Supabase PostgreSQL and a Render API target. |
-| Frontend hosting | Local nginx container. The deployment guide describes a Vercel target; a live deployment and region are not verified here. |
+| Database | Neon PostgreSQL, Asia Pacific (Singapore), project `dry-glitter-70043380`. Local Compose uses PostgreSQL 16. |
+| Frontend hosting | Vercel region `sin1` (Singapore), `https://reconly-mu.vercel.app`. |
+| API hosting | Render, Singapore (Southeast Asia), `https://reconly-api-1.onrender.com`. |
 | Fonts | Google Fonts (Inter and IBM Plex Mono) are requested from Google. |
 | Analytics/advertising | None in the application code. |
 | Contact | GitHub issue tracker plus `SECURITY.md`; no email address is claimed. |
@@ -51,18 +60,17 @@ not access control. The demo is not suitable for real financial data.
 The following items must be confirmed by the deployment owner before these documents are used for a
 public or commercial service:
 
-1. The actual public demo host, hosting provider, region and whether the demo is currently live.
-2. Whether Vercel, Render, Neon, Supabase or another provider sets platform cookies, keeps access
-   logs or enables backups, and for how long.
-3. The privacy contact channel. The current pages use the public GitHub issue tracker and ask users
+1. Whether Vercel, Render or Neon sets platform cookies, keeps access logs or enables backups,
+   and for how long.
+2. The privacy contact channel. The current pages use the public GitHub issue tracker and ask users
    not to post sensitive information; a dedicated private privacy contact should be added before
    commercial use.
-4. Whether both English and Bahasa Malaysia privacy notices are required for the target audience, and
+3. Whether both English and Bahasa Malaysia privacy notices are required for the target audience, and
    whether the Malay translation has been professionally reviewed.
-5. The governing-law and dispute-resolution choice for the Terms of Use.
-6. The actual retention and deletion process for uploaded demo data and logs.
-7. Whether any hosted deployment uses edge authentication, TLS and a private network. The repository
-   does not verify a public deployment.
+4. The governing-law and dispute-resolution choice for the Terms of Use.
+5. The actual retention and deletion process for uploaded demo data and logs.
+6. Whether the deployment uses edge authentication and a private network. The current deployment is
+   public and has no authentication.
 
 ## Professional review
 

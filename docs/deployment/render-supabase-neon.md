@@ -1,18 +1,21 @@
-# Vercel + Render + Neon/Supabase Deployment
+# Vercel + Render + Neon Deployment
 
-This is the current portfolio deployment path:
+This is the current portfolio deployment:
 
-- Frontend: Vercel (already deployed at `https://reconly-mu.vercel.app`)
-- API: Render Docker web service from the repository root `Dockerfile`
-- Database: Neon PostgreSQL or Supabase PostgreSQL
+| Component | Provider | Region | Address |
+| --- | --- | --- | --- |
+| Frontend | Vercel | `sin1` (Singapore) | `https://reconly-mu.vercel.app` |
+| API | Render | Singapore (Southeast Asia) | `https://reconly-api-1.onrender.com` |
+| Database | Neon PostgreSQL | Asia Pacific (Singapore) | Project `dry-glitter-70043380` |
 
 The `render.yaml` blueprint creates the Render service and prompts for the database URL. The
-frontend still needs `VITE_API_URL` configured and a redeploy.
+frontend uses `VITE_API_URL=https://reconly-api-1.onrender.com/api` in production.
 
 ## 1. Database preparation
 
-Create a PostgreSQL database on Neon or Supabase, then enable the trigram extension used by the
-search migrations:
+The current deployment uses Neon PostgreSQL in Asia Pacific (Singapore). The same steps work with
+Supabase if the database provider changes. Enable the trigram extension used by the search
+migrations:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -21,13 +24,14 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 The API runs SQLx migrations at startup. If the database user cannot create extensions, enable
 `pg_trgm` in the provider dashboard before deploying the API.
 
-### Neon
+### Neon (current provider)
 
+- Project: `dry-glitter-70043380`, region Asia Pacific (Singapore).
 - Use the **direct connection** string for this app.
 - Keep `sslmode=require` in the URL.
 - Neon free databases may auto-suspend; the first connection after idle can be slow.
 
-### Supabase
+### Supabase (alternative)
 
 - Use the **session pooler** or direct connection string.
 - Avoid the transaction pooler for migrations and this SQLx app unless prepared-statement behavior
@@ -48,7 +52,8 @@ Create a Render Blueprint from this repository. `render.yaml` defines:
 - `CORS_ALLOWED_ORIGINS=https://reconly-mu.vercel.app`
 - A prompted `DATABASE_URL` secret
 
-When Render prompts for `DATABASE_URL`, paste the Neon/Supabase connection string.
+When Render prompts for `DATABASE_URL`, paste the Neon connection string. The current service is
+deployed in Render's Singapore (Southeast Asia) region.
 
 ### Manual option
 
@@ -72,8 +77,8 @@ Do not set `PORT`; Render provides it. The application reads `PORT` and binds to
 Wait for migrations to complete and verify:
 
 ```bash
-curl https://<render-service>.onrender.com/health
-curl https://<render-service>.onrender.com/ready
+curl https://reconly-api-1.onrender.com/health
+curl https://reconly-api-1.onrender.com/ready
 ```
 
 ## 3. Configure Vercel
@@ -81,8 +86,10 @@ curl https://<render-service>.onrender.com/ready
 In the Vercel project, set the production environment variable:
 
 ```text
-VITE_API_URL=https://<render-service>.onrender.com/api
+VITE_API_URL=https://reconly-api-1.onrender.com/api
 ```
+
+The frontend is deployed in Vercel region `sin1` (Singapore).
 
 Then **redeploy** the frontend. Vite embeds the value at build time. Updating the variable without a
 new deployment has no effect.
@@ -106,11 +113,12 @@ origin explicitly if it needs API access. Wildcard origins are rejected by the A
 ## 5. Operational notes
 
 - Render free services can spin down; the first request may be slow.
-- Neon/Supabase free tiers may suspend or pause. Keep that behavior in mind for demos.
+- Neon free databases may auto-suspend; the first connection after idle can be slow.
 - The API is single-instance with a SQLx pool capped at 10 connections.
 - Database logs and Nginx access logs may contain request metadata; see the public Security & Data
   Handling page.
 - No authentication or rate limiting exists. Use synthetic data only and do not expose real
   financial records, personal data or confidential business information.
-- Confirm the actual Render/Neon/Supabase regions and cross-border processing position before
-  processing real personal data.
+- The current frontend, API and database are hosted in Singapore, outside Malaysia. Vercel's global
+  CDN and Google Fonts may process request metadata outside Singapore. Confirm platform backup and
+  log-retention behavior before processing real personal data.

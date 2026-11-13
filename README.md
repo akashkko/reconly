@@ -226,9 +226,16 @@ The repository copies, data map and owner-confirmation checklist are in
 cookies and runs no analytics or advertising scripts. It uses browser
 localStorage for theme, language and recent searches; uploaded CSV rows and
 reconciliation data are stored in PostgreSQL. The application requests Google
-Fonts and enables nginx access logging. A live public host, hosting region and
-cross-border position are not verified in this repository; the deployment guide
-describes a Vercel frontend with a Render API and Neon or Supabase PostgreSQL.
+Fonts and enables nginx access logging.
+
+Current deployment:
+
+- Frontend: `https://reconly-mu.vercel.app`, Vercel region `sin1` (Singapore).
+- API: `https://reconly-api-1.onrender.com`, Render Singapore (Southeast Asia).
+- Database: Neon PostgreSQL, Asia Pacific (Singapore).
+- Application data is therefore processed in Singapore, outside Malaysia.
+  Vercel's global CDN and Google Fonts may process request metadata outside
+  Singapore.
 
 These documents are not legal advice and have not been approved by a lawyer.
 Obtain Malaysian legal and data-protection review before any commercial use or
@@ -236,13 +243,15 @@ processing of real personal data.
 
 ## Deployment
 
-- Frontend: Vercel (`https://reconly-mu.vercel.app`).
-- API: Render Docker web service from the root `Dockerfile`; the
+- Frontend: Vercel region `sin1` (Singapore), deployed at
+  `https://reconly-mu.vercel.app`.
+- API: Render Singapore (Southeast Asia), deployed at
+  `https://reconly-api-1.onrender.com`; the
   [`render.yaml`](render.yaml) blueprint is included.
-- Database: Neon or Supabase PostgreSQL. Enable `pg_trgm` before the first
-  migration.
-- Vercel needs `VITE_API_URL=https://<render-service>.onrender.com/api` and a
-  redeploy after changing it.
+- Database: Neon PostgreSQL, Asia Pacific (Singapore). `pg_trgm` is required
+  and is enabled on the current database.
+- Current Vercel production setting:
+  `VITE_API_URL=https://reconly-api-1.onrender.com/api`.
 - Full render runbook:
   [docs/deployment/render-supabase-neon.md](docs/deployment/render-supabase-neon.md).
 - The older Railway notes remain in
@@ -268,8 +277,8 @@ processing of real personal data.
 - No FX conversion; each currency is reconciled independently and Home
   analytics only shows the selected currency.
 - No bank/ERP integrations, OCR, payment execution or LLM features in the MVP.
-- Render/Neon/Supabase deployment and hosted backup restore have not been
-  executed from this environment; the local Compose stack, browser E2E and
+- The Vercel + Render + Neon deployment is live, but a hosted backup/restore
+  drill has not been executed; the local Compose stack, browser E2E and local
   restore drill have been verified.
 - `NUMERIC(18,2)` and the parser assume two decimal places per currency.
 - The MVP is single-instance; there is no rate limiting beyond the bounded

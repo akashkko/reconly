@@ -152,11 +152,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         content: (
           <>
             <p>
-              Repositori ini direka untuk menyokong frontend yang dihoskan di Vercel, API yang
-              dihoskan di Render dan pangkalan data PostgreSQL pada Neon atau Supabase. Jika demo
-              yang dihoskan menggunakan seni bina itu, Vercel, Render dan penyedia pangkalan data
-              memproses data sebagai penyedia pengehosan. Hos dan wilayah aktif tidak disahkan
-              dalam repositori ini.
+              Demo semasa menggunakan Vercel di wilayah sin1 (Singapura) untuk frontend, Render di
+              Singapura (Asia Tenggara) untuk API, dan Neon PostgreSQL di Asia Pasifik (Singapura)
+              untuk pangkalan data. Vercel, Render dan Neon memproses data sebagai penyedia
+              pengehosan.
             </p>
             <p>
               Google Fonts digunakan untuk penghantaran fon. GitHub mengehoskan repositori sumber
@@ -172,11 +171,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         content: (
           <>
             <p>
-              Susunan Docker Compose setempat berjalan pada mesin tempat ia dimulakan. Deployment
-              Vercel/Render/Neon/Supabase akan memproses data di luar Malaysia, dan Google Fonts
-              mungkin memproses data permintaan secara global. Wilayah pengehosan sebenar dan
-              sebarang jaminan pemindahan memerlukan pengesahan daripada pengendali sebelum data
-              peribadi sebenar diproses.
+              Demo semasa memproses data aplikasi di Singapura, di luar Malaysia. CDN global Vercel
+              dan Google Fonts mungkin memproses metadata permintaan di lokasi lain. Pemindahan
+              rentas sempadan ini berlaku apabila anda menggunakan demo. Jangan muat naik data
+              peribadi sebenar.
             </p>
             <p>
               <strong>Jangan muat naik data peribadi sebenar ke demo ini.</strong>
@@ -407,10 +405,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
       content: (
         <>
           <p>
-            The repository is designed to support a Vercel-hosted frontend, a Render-hosted API and
-            a Neon or Supabase PostgreSQL database. If a hosted demo uses that architecture, Vercel,
-            Render and the database provider process data as hosting providers. The active host and
-            region are not verified in this repository.
+            The current demo uses a Vercel frontend in region sin1 (Singapore), a Render API in
+            Singapore (Southeast Asia), and a Neon PostgreSQL database in Asia Pacific (Singapore).
+            Vercel, Render and Neon process data as hosting providers.
           </p>
           <p>
             Google Fonts is used for font delivery. GitHub hosts the source repository and may
@@ -426,11 +423,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
       content: (
         <>
           <p>
-            The current local Compose stack runs on the machine where it is started. A
-            Vercel/Render/Neon/Supabase deployment would process data outside Malaysia, and Google
-            Fonts may process request data globally. The exact hosting region and any transfer
-            safeguards require confirmation from the operator before real personal data is
-            processed.
+            The current demo processes application data in Singapore, outside Malaysia. Vercel's
+            global CDN and Google Fonts may process request metadata in other locations. This
+            cross-border processing occurs when you use the demo. Do not upload real personal data.
           </p>
           <p>
             <strong>Do not upload real personal data to this demo.</strong>
