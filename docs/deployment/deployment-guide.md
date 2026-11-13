@@ -6,6 +6,12 @@
 | Last updated | 2026-11-12 |
 | Related | [Architecture](../architecture/architecture.md) · [CI/testing](../testing/testing-strategy.md) · [Roadmap](../planning/roadmap.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
+> **Current portfolio deployment:** Vercel frontend + Render API + Neon/Supabase
+> PostgreSQL. Use the
+> [Vercel + Render + Neon/Supabase runbook](render-supabase-neon.md) and the
+> repository-root `render.yaml`. The Railway sections below remain as an
+> alternative deployment path.
+
 ## 1. Environments
 
 | Environment | Purpose | Frontend | API | Database |

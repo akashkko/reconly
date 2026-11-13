@@ -156,9 +156,14 @@ Rust.
 
 Copy [`.env.example`](.env.example) to `.env`. Do not commit `.env`.
 
+The Neon CLI writes `.env.local`. The API loads it after `.env` and prefers
+`DATABASE_URL_UNPOOLED` for migrations and the connection pool when it is
+present. Do not commit either env file.
+
 | Variable           | Default          | Purpose                                    |
 | ------------------ | ---------------- | ------------------------------------------ |
 | `DATABASE_URL`     | required         | PostgreSQL connection string                |
+| `DATABASE_URL_UNPOOLED` | optional    | Direct Neon URL preferred when present      |
 | `PORT`             | `8080`           | API listen port                            |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact browser origins |
 | `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Maximum upload size                     |
@@ -223,7 +228,7 @@ localStorage for theme, language and recent searches; uploaded CSV rows and
 reconciliation data are stored in PostgreSQL. The application requests Google
 Fonts and enables nginx access logging. A live public host, hosting region and
 cross-border position are not verified in this repository; the deployment guide
-describes a Vercel frontend and Railway API/PostgreSQL target.
+describes a Vercel frontend with a Render API and Neon or Supabase PostgreSQL.
 
 These documents are not legal advice and have not been approved by a lawyer.
 Obtain Malaysian legal and data-protection review before any commercial use or
@@ -231,10 +236,17 @@ processing of real personal data.
 
 ## Deployment
 
-- Frontend: Vercel, with `VITE_API_URL` pointing at the Railway API.
-- Backend + database: Railway using the root `Dockerfile` and a PostgreSQL
-  service.
-- Full instructions: [docs/deployment/deployment-guide.md](docs/deployment/deployment-guide.md).
+- Frontend: Vercel (`https://reconly-mu.vercel.app`).
+- API: Render Docker web service from the root `Dockerfile`; the
+  [`render.yaml`](render.yaml) blueprint is included.
+- Database: Neon or Supabase PostgreSQL. Enable `pg_trgm` before the first
+  migration.
+- Vercel needs `VITE_API_URL=https://<render-service>.onrender.com/api` and a
+  redeploy after changing it.
+- Full render runbook:
+  [docs/deployment/render-supabase-neon.md](docs/deployment/render-supabase-neon.md).
+- The older Railway notes remain in
+  [docs/deployment/deployment-guide.md](docs/deployment/deployment-guide.md).
 
 ## Project documents
 
@@ -256,9 +268,9 @@ processing of real personal data.
 - No FX conversion; each currency is reconciled independently and Home
   analytics only shows the selected currency.
 - No bank/ERP integrations, OCR, payment execution or LLM features in the MVP.
-- Railway/Vercel deployment and hosted backup restore have not been executed
-  from this environment; the local Compose stack, browser E2E and restore drill
-  have been verified.
+- Render/Neon/Supabase deployment and hosted backup restore have not been
+  executed from this environment; the local Compose stack, browser E2E and
+  restore drill have been verified.
 - `NUMERIC(18,2)` and the parser assume two decimal places per currency.
 - The MVP is single-instance; there is no rate limiting beyond the bounded
   upload/reconciliation work.

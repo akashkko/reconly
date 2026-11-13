@@ -60,9 +60,10 @@ explanations and exports may be incomplete or incorrect. Verify any output befor
 
 ## 7. Third-party services
 
-The demo may rely on Vercel, Railway, Google Fonts, GitHub or other providers for hosting, database,
-font delivery and source hosting. Those services are governed by their own terms and privacy notices.
-The project does not control their availability, processing locations or security practices.
+The demo may rely on Vercel, Render, Neon or Supabase, Google Fonts, GitHub or other providers for
+hosting, database, font delivery and source hosting. Those services are governed by their own terms
+and privacy notices. The project does not control their availability, processing locations or
+security practices.
 
 ## 8. Availability and changes
 

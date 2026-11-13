@@ -120,14 +120,15 @@ const sections: LegalSection[] = [
       <>
         <p>
           The local Compose stack runs on the machine where it is started. The repository's
-          deployment guide supports a Vercel frontend and a Railway API/PostgreSQL database. A live
-          hosted deployment, its provider, region and backup configuration are not verified by this
-          repository.
+          deployment guide supports a Vercel frontend, a Render API and a Neon or Supabase
+          PostgreSQL database. A live hosted deployment, its provider, region and backup
+          configuration are not verified by this repository.
         </p>
         <p>
-          Where Vercel, Railway or Google Fonts are used, data may be processed outside Malaysia.
-          The operator must confirm the active hosting region and any transfer safeguards before
-          real personal data is processed. The demo does not claim that data is stored in Malaysia.
+          Where Vercel, Render, Neon, Supabase or Google Fonts are used, data may be processed
+          outside Malaysia. The operator must confirm the active hosting region and any transfer
+          safeguards before real personal data is processed. The demo does not claim that data is
+          stored in Malaysia.
         </p>
       </>
     ),

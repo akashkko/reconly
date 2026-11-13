@@ -152,10 +152,11 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         content: (
           <>
             <p>
-              Repositori ini direka untuk menyokong frontend yang dihoskan di Vercel dan API serta
-              pangkalan data PostgreSQL yang dihoskan di Railway. Jika demo yang dihoskan
-              menggunakan seni bina itu, Vercel dan Railway memproses data sebagai penyedia
-              pengehosan. Hos dan wilayah aktif tidak disahkan dalam repositori ini.
+              Repositori ini direka untuk menyokong frontend yang dihoskan di Vercel, API yang
+              dihoskan di Render dan pangkalan data PostgreSQL pada Neon atau Supabase. Jika demo
+              yang dihoskan menggunakan seni bina itu, Vercel, Render dan penyedia pangkalan data
+              memproses data sebagai penyedia pengehosan. Hos dan wilayah aktif tidak disahkan
+              dalam repositori ini.
             </p>
             <p>
               Google Fonts digunakan untuk penghantaran fon. GitHub mengehoskan repositori sumber
@@ -172,10 +173,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
           <>
             <p>
               Susunan Docker Compose setempat berjalan pada mesin tempat ia dimulakan. Deployment
-              Vercel/Railway akan memproses data di luar Malaysia, dan Google Fonts mungkin
-              memproses data permintaan secara global. Wilayah pengehosan sebenar dan sebarang
-              jaminan pemindahan memerlukan pengesahan daripada pengendali sebelum data peribadi
-              sebenar diproses.
+              Vercel/Render/Neon/Supabase akan memproses data di luar Malaysia, dan Google Fonts
+              mungkin memproses data permintaan secara global. Wilayah pengehosan sebenar dan
+              sebarang jaminan pemindahan memerlukan pengesahan daripada pengendali sebelum data
+              peribadi sebenar diproses.
             </p>
             <p>
               <strong>Jangan muat naik data peribadi sebenar ke demo ini.</strong>
@@ -406,10 +407,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
       content: (
         <>
           <p>
-            The repository is designed to support a Vercel-hosted frontend and a Railway-hosted API
-            and PostgreSQL database. If a hosted demo uses that architecture, Vercel and Railway
-            process data as hosting providers. The active host and region are not verified in this
-            repository.
+            The repository is designed to support a Vercel-hosted frontend, a Render-hosted API and
+            a Neon or Supabase PostgreSQL database. If a hosted demo uses that architecture, Vercel,
+            Render and the database provider process data as hosting providers. The active host and
+            region are not verified in this repository.
           </p>
           <p>
             Google Fonts is used for font delivery. GitHub hosts the source repository and may
@@ -426,9 +427,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         <>
           <p>
             The current local Compose stack runs on the machine where it is started. A
-            Vercel/Railway deployment would process data outside Malaysia, and Google Fonts may
-            process request data globally. The exact hosting region and any transfer safeguards
-            require confirmation from the operator before real personal data is processed.
+            Vercel/Render/Neon/Supabase deployment would process data outside Malaysia, and Google
+            Fonts may process request data globally. The exact hosting region and any transfer
+            safeguards require confirmation from the operator before real personal data is
+            processed.
           </p>
           <p>
             <strong>Do not upload real personal data to this demo.</strong>

@@ -21,8 +21,9 @@ pub enum ConfigError {
 
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
-        let database_url =
-            env::var("DATABASE_URL").map_err(|_| ConfigError::Missing("DATABASE_URL"))?;
+        let database_url = env::var("DATABASE_URL_UNPOOLED")
+            .or_else(|_| env::var("DATABASE_URL"))
+            .map_err(|_| ConfigError::Missing("DATABASE_URL"))?;
         let port = optional_parsed("PORT", 8080u16)?;
         let cors_allowed_origins = parse_origins(
             env::var("CORS_ALLOWED_ORIGINS")

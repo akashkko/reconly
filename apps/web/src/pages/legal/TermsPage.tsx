@@ -122,7 +122,8 @@ const sections: LegalSection[] = [
       <>
         <p>
           The demo may rely on third-party services for hosting, database, font delivery and source
-          hosting, including Vercel, Railway, Google Fonts and GitHub where those services are used.
+          hosting, including Vercel, Render, Neon or Supabase, Google Fonts and GitHub where those
+          services are used.
           Those services are governed by their own terms and privacy notices.
         </p>
         <p>
