@@ -21,7 +21,8 @@ describe('AnalyticsBento', () => {
     );
 
     expect(screen.getByText('RM 8,490.50')).toBeInTheDocument();
-    expect(screen.getByText(/selected currency/i)).toBeInTheDocument();
+    expect(screen.getByText('Matched value')).toBeInTheDocument();
+    expect(screen.queryByText(/selected currency/i)).not.toBeInTheDocument();
     expect(screen.queryByText('USD')).not.toBeInTheDocument();
     expect(screen.getByText('No reconciliation activity in this period.')).toBeInTheDocument();
     expect(screen.getByText('No exceptions in this period.')).toBeInTheDocument();

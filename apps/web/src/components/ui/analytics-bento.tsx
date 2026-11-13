@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { PairedMark } from '@/components/PairedMark';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -32,18 +33,6 @@ export interface AnalyticsBentoProps {
 
 const COLOR_MATCHED = '#08149c';
 const COLOR_EXCEPTION = '#b54708';
-
-const STATUS_COLORS: Record<string, string> = {
-  amount_discrepancy: '#b54708',
-  date_discrepancy: '#b7791f',
-  supplier_mismatch: '#b42318',
-  currency_mismatch: '#912018',
-  duplicate_payment: '#7a2e0e',
-  duplicate_invoice: '#8b4513',
-  missing_payment: '#475467',
-  unmatched_payment: '#344054',
-  ambiguous_match: '#667085',
-};
 
 function useReducedMotion() {
   const [reduced, setReduced] = React.useState(false);
@@ -155,7 +144,7 @@ function Card({
     <section
       aria-label={t(label)}
       className={cn(
-        'relative min-w-0 overflow-hidden rounded-[20px] border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6 xl:p-4',
+        'relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6 xl:p-4',
         className,
       )}
     >
@@ -227,22 +216,19 @@ function MatchedValueCard({
   const ticks = [0, max / 2, max];
 
   return (
-    <Card label="Matched value" className="col-span-12 lg:col-span-5">
+    <Card label="Matched value" className="col-span-12 lg:col-span-7">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            {t('Matched value')}
-          </p>
+          <div className="flex items-center gap-2">
+            <PairedMark className="h-4 w-4 text-primary" />
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {t('Matched value')}
+            </p>
+          </div>
           <p className="mt-2 font-mono text-[32px] font-medium leading-none tracking-tight tabular-nums text-foreground">
             {total}
           </p>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
-            {t('{currency} - selected currency', { currency })}
-          </p>
         </div>
-        <span className="rounded-md border border-border bg-secondary/50 px-2 py-1 font-mono text-[10px] font-medium tabular-nums text-muted-foreground">
-          {currency}
-        </span>
       </div>
 
       {!hasValue ? (
@@ -275,7 +261,7 @@ function MatchedValueCard({
                 return (
                   <g key={tick}>
                     <line x1={0} x2={w - 46} y1={y} y2={y} className="stroke-border" strokeWidth={1} />
-                    <text x={w - 4} y={y - 4} textAnchor="end" fontSize={9} className="fill-muted-foreground">
+                    <text x={w - 4} y={y - 4} textAnchor="end" fontSize={11} className="fill-muted-foreground">
                       {compact(tick)}
                     </text>
                   </g>
@@ -330,10 +316,10 @@ function MatchedValueCard({
                   }}
                 />
               ))}
-              <text x={0} y={h - 2} fontSize={9} className="fill-muted-foreground">
+              <text x={0} y={h - 2} fontSize={11} className="fill-muted-foreground">
                 {series[0]?.label}
               </text>
-              <text x={w - 46} y={h - 2} textAnchor="end" fontSize={9} className="fill-muted-foreground">
+              <text x={w - 46} y={h - 2} textAnchor="end" fontSize={11} className="fill-muted-foreground">
                 {series[series.length - 1]?.label}
               </text>
             </svg>
@@ -387,10 +373,10 @@ function ActivityCard({
   const exceptionPoints = series.map((point, index) => [xAt(index), yAt(point.exceptions)] as [number, number]);
 
   return (
-    <Card label="Reconciliation activity" className="col-span-12 lg:col-span-7">
+    <Card label="Reconciliation activity" className="col-span-12 lg:col-span-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          <p className="text-[11px] font-medium text-muted-foreground">
             {t('Reconciliation activity')}
           </p>
           <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
@@ -430,7 +416,7 @@ function ActivityCard({
                 return (
                   <g key={tick}>
                     <line x1={0} x2={w - 46} y1={y} y2={y} className="stroke-border" strokeWidth={1} />
-                    <text x={w - 4} y={y - 4} textAnchor="end" fontSize={9} className="fill-muted-foreground">
+                    <text x={w - 4} y={y - 4} textAnchor="end" fontSize={11} className="fill-muted-foreground">
                       {compact(tick)}
                     </text>
                   </g>
@@ -502,10 +488,10 @@ function ActivityCard({
                   />
                 </g>
               ))}
-              <text x={0} y={h - 2} fontSize={9} className="fill-muted-foreground">
+              <text x={0} y={h - 2} fontSize={11} className="fill-muted-foreground">
                 {series[0]?.label}
               </text>
-              <text x={w - 46} y={h - 2} textAnchor="end" fontSize={9} className="fill-muted-foreground">
+              <text x={w - 46} y={h - 2} textAnchor="end" fontSize={11} className="fill-muted-foreground">
                 {series[series.length - 1]?.label}
               </text>
             </svg>
@@ -523,141 +509,55 @@ function ActivityCard({
   );
 }
 
-type Rect = { item: ExceptionItem; x: number; y: number; w: number; h: number };
-
-function squarify(items: ExceptionItem[], x: number, y: number, w: number, h: number): Rect[] {
-  const total = items.reduce((sum, item) => sum + item.count, 0) || 1;
-  const scale = (w * h) / total;
-  let remaining = items.map((item) => ({ item, area: item.count * scale }));
-  const out: Rect[] = [];
-
-  const worst = (row: typeof remaining, length: number) => {
-    const sum = row.reduce((acc, entry) => acc + entry.area, 0);
-    const max = Math.max(...row.map((entry) => entry.area));
-    const min = Math.min(...row.map((entry) => entry.area));
-    return Math.max((length * length * max) / (sum * sum), (sum * sum) / (length * length * min));
-  };
-
-  while (remaining.length > 0) {
-    const length = Math.min(w, h);
-    const row = [remaining[0]!];
-    let index = 1;
-    while (index < remaining.length && worst([...row, remaining[index]!], length) <= worst(row, length)) {
-      row.push(remaining[index]!);
-      index += 1;
-    }
-    remaining = remaining.slice(index);
-    const area = row.reduce((sum, entry) => sum + entry.area, 0);
-    if (w >= h) {
-      const columnWidth = area / h;
-      let cursor = y;
-      for (const entry of row) {
-        const tileHeight = entry.area / columnWidth;
-        out.push({ item: entry.item, x, y: cursor, w: columnWidth, h: tileHeight });
-        cursor += tileHeight;
-      }
-      x += columnWidth;
-      w -= columnWidth;
-    } else {
-      const rowHeight = area / w;
-      let cursor = x;
-      for (const entry of row) {
-        const tileWidth = entry.area / rowHeight;
-        out.push({ item: entry.item, x: cursor, y, w: tileWidth, h: rowHeight });
-        cursor += tileWidth;
-      }
-      y += rowHeight;
-      h -= rowHeight;
-    }
-  }
-
-  return out;
-}
-
-function ExceptionTreemap({
+function ExceptionBreakdown({
   total,
   items,
   onOpen,
-  onTip,
 }: {
   total: number;
   items: ExceptionItem[];
   onOpen: AnalyticsBentoProps['onOpen'];
-  onTip: (tip: TooltipState | null) => void;
 }) {
   const { t } = useLanguage();
-  const [ref, { w, h }] = useSize();
-  const nonZero = items.filter((item) => item.count > 0);
-  const rects = w > 0 ? squarify(nonZero, 0, 0, w, h) : [];
+  const ranked = items.filter((item) => item.count > 0).sort((a, b) => b.count - a.count);
+  const max = Math.max(...ranked.map((item) => item.count), 1);
 
   return (
     <Card label="Exception breakdown" className="col-span-12 lg:col-span-7">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-            {t('Exception breakdown')}
-          </p>
-          <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
-            {total}
-          </p>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
-            {t('findings requiring review, grouped by type')}
-          </p>
-        </div>
-      </div>
-      {nonZero.length === 0 ? (
+      <p className="text-[11px] font-medium text-muted-foreground">
+        {t('Exception breakdown')}
+      </p>
+      <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
+        {total}
+      </p>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">{t('Findings by type')}</p>
+
+      {ranked.length === 0 ? (
         <div className="mt-4">
           <EmptyChart message={t('No exceptions in this period.')} />
         </div>
       ) : (
-        <div
-          ref={ref}
-          className="relative mt-4 h-[250px] xl:mt-3 xl:h-[174px]"
-          role="img"
-          aria-label={t('Exception counts by type')}
-        >
-          {rects.map((rect) => {
-            const color = STATUS_COLORS[rect.item.status] ?? '#667085';
-            const showLabel = rect.w >= 80 && rect.h >= 44;
-            return (
-              <button
-                key={rect.item.status}
-                type="button"
-                className="absolute flex flex-col justify-between rounded-lg p-2.5 text-left text-white outline-none transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring"
-                style={{
-                  left: rect.x,
-                  top: rect.y,
-                  width: Math.max(0, rect.w - 4),
-                  height: Math.max(0, rect.h - 4),
-                  background: color,
-                }}
-                aria-label={t('Open {type} findings', { type: rect.item.label })}
-                onMouseEnter={(event) =>
-                  onTip({
-                    x: event.clientX,
-                    y: event.clientY,
-                    title: rect.item.label,
-                    rows: [{ label: 'Findings', value: String(rect.item.count), color }],
-                  })
-                }
-                onMouseLeave={() => onTip(null)}
-                onClick={() => onOpen({ status: rect.item.status })}
-              >
-                {showLabel ? (
-                  <>
-                    <span className="text-[10px] font-medium uppercase tracking-[0.04em] opacity-90">
-                      {rect.item.label}
-                    </span>
-                    <span className="font-mono text-[22px] font-medium leading-none tabular-nums">
-                      {rect.item.count}
-                    </span>
-                  </>
-                ) : (
-                  <span className="font-mono text-[12px] font-medium tabular-nums">{rect.item.count}</span>
-                )}
-              </button>
-            );
-          })}
+        <div className="mt-3 space-y-0.5">
+          {ranked.map((item, index) => (
+            <button
+              key={item.status}
+              type="button"
+              className="group grid h-5 w-full grid-cols-[minmax(0,1fr)_96px_28px] items-center gap-2 rounded px-1 text-left outline-none transition-colors hover:bg-secondary/50 focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={t('Open {type} findings', { type: item.label })}
+              onClick={() => onOpen({ status: item.status })}
+            >
+              <span className="truncate text-[11px] text-foreground">{item.label}</span>
+              <span className="relative h-1 overflow-hidden rounded-full bg-secondary">
+                <span
+                  className={index === 0 ? 'absolute inset-y-0 left-0 rounded-full bg-primary' : 'absolute inset-y-0 left-0 rounded-full bg-muted-foreground/35'}
+                  style={{ width: `${Math.max(3, (item.count / max) * 100)}%` }}
+                />
+              </span>
+              <span className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                {item.count}
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </Card>
@@ -687,7 +587,7 @@ function MonthlyPerformance({
   return (
     <Card label="Monthly performance" className="col-span-12 lg:col-span-5">
       <div>
-        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+        <p className="text-[11px] font-medium text-muted-foreground">
           {t('Monthly performance')}
         </p>
         <p className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-foreground">
@@ -770,7 +670,7 @@ function MonthlyPerformance({
                       onMouseLeave={() => onTip(null)}
                       onClick={() => onOpen({ group: 'exception', from: item.from, to: item.to })}
                     />
-                    <text x={center} y={h - 5} textAnchor="middle" fontSize={9} className="fill-muted-foreground">
+                    <text x={center} y={h - 5} textAnchor="middle" fontSize={11} className="fill-muted-foreground">
                       {item.label}
                     </text>
                   </g>
@@ -819,11 +719,10 @@ export function AnalyticsBento({
           onOpen={onOpen}
           onTip={setTip}
         />
-        <ExceptionTreemap
+        <ExceptionBreakdown
           total={exceptions.total}
           items={exceptions.items}
           onOpen={onOpen}
-          onTip={setTip}
         />
         <MonthlyPerformance
           items={monthly.items}

@@ -357,6 +357,7 @@ const MALAY: Record<string, string> = {
   'Search query': 'Permintaan carian',
   'Search reference, invoice, payment or supplier': 'Cari rujukan, invois, pembayaran atau pembekal',
   'Search results': 'Hasil carian',
+  'Search records': 'Cari rekod',
   'Select a run': 'Pilih larian',
   'Select a run to download': 'Pilih larian untuk dimuat turun',
   'Select run {run} for comparison': 'Pilih larian {run} untuk perbandingan',
@@ -490,6 +491,13 @@ const MALAY: Record<string, string> = {
   'No results': 'Tiada hasil',
   'Review required': 'Semakan diperlukan',
   'Candidate matches': 'Padanan calon',
+  'Reconciliation overview': 'Gambaran keseluruhan rekonsiliasi',
+  'Matched invoice and payment pairs, open exceptions and review work for the selected period.': 'Pasangan invois dan pembayaran dipadankan, pengecualian terbuka dan kerja semakan untuk tempoh dipilih.',
+  'Every match carries its evidence': 'Setiap padanan membawa buktinya',
+  'Latest runs across all currencies': 'Larian terkini merentas semua mata wang',
+  Criteria: 'Kriteria',
+  Result: 'Hasil',
+  'Findings by type': 'Penemuan mengikut jenis',
 };
 
 let activeLanguage: Language = 'en';

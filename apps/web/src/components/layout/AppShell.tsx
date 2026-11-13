@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowUpRight,
   FileBarChart2,
   FileSearch,
   History,
@@ -14,6 +13,7 @@ import {
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
+import { PairedMark } from '@/components/PairedMark';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -41,73 +41,6 @@ function isNavigationActive(pathname: string, target: string): boolean {
   return pathname.startsWith(target);
 }
 
-function PromoIllustration() {
-  return (
-    <svg
-      viewBox="0 0 240 170"
-      aria-hidden="true"
-      className="absolute inset-x-0 bottom-0 h-[150px] w-full"
-    >
-      <defs>
-        <linearGradient id="promo-card" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stopColor="#c7d2fe" stopOpacity="0.82" />
-          <stop offset="1" stopColor="#818cf8" stopOpacity="0.28" />
-        </linearGradient>
-        <radialGradient id="promo-glow">
-          <stop offset="0" stopColor="#93c5fd" stopOpacity="0.9" />
-          <stop offset="1" stopColor="#4338ca" stopOpacity="0" />
-        </radialGradient>
-        <filter id="promo-blur">
-          <feGaussianBlur stdDeviation="9" />
-        </filter>
-      </defs>
-      <ellipse cx="120" cy="142" rx="82" ry="22" fill="url(#promo-glow)" filter="url(#promo-blur)" />
-      <g>
-        <rect
-          x="57"
-          y="51"
-          width="72"
-          height="88"
-          rx="8"
-          fill="url(#promo-card)"
-          stroke="rgba(255,255,255,0.3)"
-          transform="rotate(-10 93 95)"
-        />
-        <rect
-          x="109"
-          y="45"
-          width="72"
-          height="88"
-          rx="8"
-          fill="url(#promo-card)"
-          stroke="rgba(255,255,255,0.38)"
-          transform="rotate(9 145 89)"
-        />
-        <rect
-          x="83"
-          y="38"
-          width="76"
-          height="94"
-          rx="8"
-          fill="url(#promo-card)"
-          stroke="rgba(255,255,255,0.62)"
-        />
-        <g stroke="rgba(255,255,255,0.72)" strokeWidth="2" strokeLinecap="round">
-          <line x1="98" y1="60" x2="144" y2="60" />
-          <line x1="98" y1="70" x2="136" y2="70" />
-          <line x1="98" y1="80" x2="147" y2="80" />
-          <line x1="98" y1="90" x2="128" y2="90" />
-        </g>
-        <path d="M120 122l36 15-36 15-36-15z" fill="url(#promo-card)" stroke="rgba(255,255,255,0.55)" />
-        <path d="M120 132l18 8-18 8-18-8z" fill="#bfdbfe" opacity="0.85" />
-      </g>
-      <circle cx="55" cy="34" r="2" fill="#c7d2fe" opacity="0.7" />
-      <circle cx="191" cy="52" r="1.5" fill="#c7d2fe" opacity="0.6" />
-      <circle cx="202" cy="112" r="2.5" fill="#93c5fd" opacity="0.5" />
-    </svg>
-  );
-}
-
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const { t } = useLanguage();
@@ -123,7 +56,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <p className="text-[17px] font-semibold tracking-tight text-black dark:text-white">Reconly</p>
       </div>
 
-      <nav aria-label="Primary" className="mt-3 flex flex-col gap-1 px-3">
+      <nav aria-label="Primary" className="mt-2 flex flex-col gap-0.5 px-3">
         {NAVIGATION.map((item) => {
           const Icon = item.icon;
           const isActive = isNavigationActive(location.pathname, item.to);
@@ -134,10 +67,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'group flex h-9 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isActive
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-sidebar-muted hover:bg-secondary hover:text-sidebar-foreground',
+                  ? 'bg-secondary text-foreground'
+                  : 'text-sidebar-muted hover:bg-secondary/60 hover:text-sidebar-foreground',
               )}
             >
               <Icon aria-hidden="true" className="h-4 w-4" />
@@ -147,30 +80,10 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         })}
       </nav>
 
-      <div className="mt-auto p-3 pt-8">
-        <div className="relative overflow-hidden rounded-[18px] bg-gradient-to-b from-[#0a1a7a] via-[#08149c] to-[#4338ca] px-4 pb-[138px] pt-4 text-white shadow-[0_18px_35px_-20px_rgba(8,20,156,0.85)]">
-          <div className="relative z-10 flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white/95 p-1">
-              <img src="/reconly-logo.svg" alt="" className="h-5 w-5 rounded-sm object-cover" />
-            </span>
-            <span className="text-[13px] font-semibold tracking-tight">Reconly</span>
-          </div>
-          <p className="relative z-10 mt-3 text-[13px] font-medium leading-snug">
-            {t('Deterministic reconciliation.')}
-            <br />
-            {t('Complete clarity.')}
-          </p>
-          <Link
-            to="/reconciliations/new"
-            onClick={onNavigate}
-            className="relative z-10 mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-blue-100 transition-colors hover:text-white"
-          >
-            {t('Start a run')}
-            <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
-          </Link>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0">
-            <PromoIllustration />
-          </div>
+      <div className="mt-auto border-t border-border/70 px-5 py-4">
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <PairedMark className="h-4 w-4 text-primary" />
+          <span>{t('Every match carries its evidence')}</span>
         </div>
       </div>
     </div>
