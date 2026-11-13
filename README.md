@@ -201,6 +201,34 @@ See [docs/testing/testing-strategy.md](docs/testing/testing-strategy.md) and
 
 Read [SECURITY.md](SECURITY.md) before deploying publicly.
 
+## Portfolio demo and legal notices
+
+Reconly is presented as a **portfolio/demo project**, not a registered company,
+incorporated entity or commercial SaaS service. Do not upload real financial
+records, confidential business information, personal data, bank account details
+or payment card data to a public demo. Use only the synthetic files in
+[`sample-data/`](sample-data/README.md) or other fictional records.
+
+The public application includes these unauthenticated Legal & Trust pages:
+
+- `/legal/privacy` — Privacy Notice, available in English and Bahasa Malaysia
+- `/legal/terms` — Terms of Use
+- `/legal/cookies` — Cookie Notice
+- `/legal/security` — Security & Data Handling
+
+The repository copies, data map and owner-confirmation checklist are in
+[`docs/legal/`](docs/legal/README.md). The current app sets no application
+cookies and runs no analytics or advertising scripts. It uses browser
+localStorage for theme, language and recent searches; uploaded CSV rows and
+reconciliation data are stored in PostgreSQL. The application requests Google
+Fonts and enables nginx access logging. A live public host, hosting region and
+cross-border position are not verified in this repository; the deployment guide
+describes a Vercel frontend and Railway API/PostgreSQL target.
+
+These documents are not legal advice and have not been approved by a lawyer.
+Obtain Malaysian legal and data-protection review before any commercial use or
+processing of real personal data.
+
 ## Deployment
 
 - Frontend: Vercel, with `VITE_API_URL` pointing at the Railway API.

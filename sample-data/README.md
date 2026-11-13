@@ -1,5 +1,9 @@
 # Sample reconciliation data
 
+**These files are synthetic and fictional. They are the only data intended for
+the public Reconly demo. Do not replace them with real financial records,
+confidential business information or personal data.**
+
 These files exercise every MVP finding. The primary currency is MYR; USD, EUR,
 INR and GBP records are included to prove that currencies are handled
 independently. Reconly never converts currencies: an invoice and payment match

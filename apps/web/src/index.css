@@ -113,3 +113,88 @@
     @apply bg-primary/15 text-foreground;
   }
 }
+
+@layer components {
+  .legal-copy {
+    @apply text-sm leading-7 text-muted-foreground;
+  }
+
+  .legal-copy > * + * {
+    @apply mt-4;
+  }
+
+  .legal-copy h3 {
+    @apply mt-6 text-sm font-semibold text-foreground;
+  }
+
+  .legal-copy ul {
+    @apply list-disc space-y-2 pl-5;
+  }
+
+  .legal-copy ol {
+    @apply list-decimal space-y-2 pl-5;
+  }
+
+  .legal-copy a {
+    @apply font-medium text-primary underline underline-offset-4 hover:text-primary/80;
+  }
+
+  .legal-copy strong {
+    @apply font-semibold text-foreground;
+  }
+
+  .legal-copy code {
+    @apply rounded bg-secondary px-1 py-0.5 font-mono text-[12px] text-foreground;
+  }
+
+  .legal-copy .legal-table {
+    @apply w-full min-w-[560px] border-collapse text-left text-xs;
+  }
+
+  .legal-copy .legal-table th {
+    @apply border-b border-border pb-2 pr-4 font-semibold text-foreground;
+  }
+
+  .legal-copy .legal-table td {
+    @apply border-b border-border/70 py-2.5 pr-4 align-top;
+  }
+}
+
+@media (max-width: 640px) {
+  .legal-copy .legal-table {
+    min-width: 0;
+  }
+
+  .legal-copy .legal-table thead {
+    display: none;
+  }
+
+  .legal-copy .legal-table,
+  .legal-copy .legal-table tbody,
+  .legal-copy .legal-table tr,
+  .legal-copy .legal-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .legal-copy .legal-table tr {
+    margin-top: 0.75rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 0.5rem;
+    padding: 0.75rem;
+  }
+
+  .legal-copy .legal-table td {
+    display: flex;
+    gap: 0.75rem;
+    border: 0;
+    padding: 0.25rem 0;
+  }
+
+  .legal-copy .legal-table td::before {
+    content: attr(data-label);
+    flex: 0 0 6.5rem;
+    font-weight: 600;
+    color: hsl(var(--foreground));
+  }
+}

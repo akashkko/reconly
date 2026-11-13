@@ -1,5 +1,18 @@
 # Security Policy
 
+## Portfolio demo status
+
+Reconly is a portfolio/demo project, not a commercial production service. The
+public demo must be used with synthetic data only. Do not upload real financial
+records, confidential business information, personal data, bank account details
+or payment card data.
+
+There is no authentication, authorisation or rate limiting in the current API.
+Anyone who can reach a public deployment may be able to read, modify, export or
+delete its data. CORS is not access control. Legal and data-handling disclosures
+are available in the application under `/legal/` and in
+[`docs/legal/`](docs/legal/README.md).
+
 ## Supported versions
 
 | Version | Supported |

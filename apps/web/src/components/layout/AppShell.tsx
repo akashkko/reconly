@@ -13,6 +13,8 @@ import {
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
+import { DemoNotice } from '@/components/layout/DemoNotice';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { PairedMark } from '@/components/PairedMark';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
@@ -132,7 +134,7 @@ export function AppShell() {
         </div>
       ) : null}
 
-      <div className="lg:pl-[248px]">
+      <div className="flex min-h-screen flex-col lg:pl-[248px]">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur dark:bg-background sm:gap-3 sm:px-6">
           <Button
             variant="ghost"
@@ -159,9 +161,13 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1240px] px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
+        <DemoNotice />
+
+        <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
           <Outlet />
         </main>
+
+        <SiteFooter />
       </div>
     </div>
   );
