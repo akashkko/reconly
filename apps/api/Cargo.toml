@@ -7,19 +7,26 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+aes-gcm = "0.10"
 axum.workspace = true
+base64 = "0.22"
 chrono.workspace = true
 csv.workspace = true
 dotenvy.workspace = true
+hmac = "0.12"
 image.workspace = true
+jsonwebtoken = "9"
 printpdf.workspace = true
+rand = "0.8"
 reconciliation-core = { path = "../../crates/reconciliation-core" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal.workspace = true
 rust_xlsxwriter.workspace = true
 serde.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+subtle = "2.6"
 thiserror.workspace = true
 tokio.workspace = true
 tower-http.workspace = true

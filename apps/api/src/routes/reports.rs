@@ -16,6 +16,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 use uuid::Uuid;
 
+use crate::auth::context::OrgContext;
 use crate::dto::{money, ResultDto};
 use crate::error::AppError;
 use crate::routes::reconciliations::load_detail;
@@ -170,9 +171,11 @@ pub(crate) struct ReportData {
 )]
 pub async fn generate_report(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
     Query(query): Query<ReportQuery>,
 ) -> Result<Response, AppError> {
+    org.require("reports.export")?;
     let format = ReportFormat::parse(query.format.as_deref())?;
     let report_type = ReportType::parse(query.report_type.as_deref())?;
     let status_filter = parse_status(query.status.as_deref())?;
@@ -184,7 +187,7 @@ pub async fn generate_report(
         }
     }
 
-    let detail = load_detail(&state, id)
+    let detail = load_detail(&state, org.organization_id, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Reconciliation '{id}' was not found.")))?;
     let currency = resolve_report_currency(query.currency.as_deref(), &detail)?;
@@ -196,14 +199,17 @@ pub async fn generate_report(
         .map(|value| value.to_lowercase());
     let source_files = sqlx::query_scalar::<_, String>(
         "SELECT original_filename FROM import_batches
-         WHERE id IN (
-             SELECT invoice_import_id FROM reconciliations WHERE id = $1
+         WHERE organization_id = $2 AND id IN (
+             SELECT invoice_import_id FROM reconciliations
+             WHERE id = $1 AND organization_id = $2
              UNION ALL
-             SELECT payment_import_id FROM reconciliations WHERE id = $1
+             SELECT payment_import_id FROM reconciliations
+             WHERE id = $1 AND organization_id = $2
          )
          ORDER BY created_at",
     )
     .bind(id)
+    .bind(org.organization_id)
     .fetch_all(&state.pool)
     .await?;
 

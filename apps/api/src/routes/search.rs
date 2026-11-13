@@ -12,6 +12,7 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::auth::context::OrgContext;
 use crate::dto::{money, InvoiceDto, PaymentDto, ResultDto};
 use crate::error::AppError;
 use crate::AppState;
@@ -113,10 +114,11 @@ WITH combined AS (
         END)::bigint AS relevance
     FROM invoices i
     JOIN import_batches ib ON ib.id = i.import_id
-    WHERE $1 = '%'
+    WHERE i.organization_id = $15
+      AND ($1 = '%'
        OR i.invoice_number ILIKE $1 ESCAPE '\'
        OR i.supplier_name ILIKE $1 ESCAPE '\'
-       OR COALESCE(i.purchase_order, '') ILIKE $1 ESCAPE '\'
+       OR COALESCE(i.purchase_order, '') ILIKE $1 ESCAPE '\')
 
     UNION ALL
 
@@ -142,10 +144,11 @@ WITH combined AS (
         END)::bigint
     FROM payments p
     JOIN import_batches ib ON ib.id = p.import_id
-    WHERE $1 = '%'
+    WHERE p.organization_id = $15
+      AND ($1 = '%'
        OR COALESCE(p.payment_reference, '') ILIKE $1 ESCAPE '\'
        OR COALESCE(p.invoice_reference, '') ILIKE $1 ESCAPE '\'
-       OR p.supplier_name ILIKE $1 ESCAPE '\'
+       OR p.supplier_name ILIKE $1 ESCAPE '\')
 
     UNION ALL
 
@@ -174,11 +177,12 @@ WITH combined AS (
     FROM reconciliations r
     JOIN import_batches ib1 ON ib1.id = r.invoice_import_id
     JOIN import_batches ib2 ON ib2.id = r.payment_import_id
-    WHERE $1 = '%'
+    WHERE r.organization_id = $15
+      AND ($1 = '%'
        OR COALESCE(r.period_label, '') ILIKE $1 ESCAPE '\'
        OR r.id::text ILIKE $1 ESCAPE '\'
        OR ib1.original_filename ILIKE $1 ESCAPE '\'
-       OR ib2.original_filename ILIKE $1 ESCAPE '\'
+       OR ib2.original_filename ILIKE $1 ESCAPE '\')
 
     UNION ALL
 
@@ -210,12 +214,13 @@ WITH combined AS (
     FROM exceptions e
     JOIN reconciliation_results rr ON rr.id = e.result_id
     JOIN reconciliations r ON r.id = rr.reconciliation_id
-    WHERE $1 = '%'
+    WHERE e.organization_id = $15
+      AND ($1 = '%'
        OR e.reference ILIKE $1 ESCAPE '\'
        OR COALESCE(rr.invoice_number, '') ILIKE $1 ESCAPE '\'
        OR COALESCE(rr.payment_reference, '') ILIKE $1 ESCAPE '\'
        OR COALESCE(rr.supplier_name, '') ILIKE $1 ESCAPE '\'
-       OR rr.explanation ILIKE $1 ESCAPE '\'
+       OR rr.explanation ILIKE $1 ESCAPE '\')
 
     UNION ALL
 
@@ -238,9 +243,11 @@ WITH combined AS (
             ELSE 20
         END)::bigint
     FROM (
-        SELECT supplier_name, invoice_date AS occurred_at FROM invoices
+        SELECT supplier_name, invoice_date AS occurred_at
+        FROM invoices WHERE organization_id = $15
         UNION ALL
-        SELECT supplier_name, payment_date FROM payments
+        SELECT supplier_name, payment_date
+        FROM payments WHERE organization_id = $15
     ) s
     WHERE s.supplier_name ILIKE $1 ESCAPE '\'
     GROUP BY s.supplier_name
@@ -271,8 +278,10 @@ WHERE ($3::text[] IS NULL OR record_type = ANY($3))
 )]
 pub async fn search(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, AppError> {
+    org.require("reconciliations.read")?;
     let q_raw = query.q.as_deref().unwrap_or_default().trim().to_string();
     let q_pattern = if q_raw.is_empty() {
         "%".to_string()
@@ -351,11 +360,12 @@ pub async fn search(
         .bind(max_amount)
         .bind(invoice_pattern.as_deref())
         .bind(payment_pattern.as_deref())
-        .bind(period_pattern.as_deref());
+        .bind(period_pattern.as_deref())
+        .bind(org.organization_id);
     let total = count_query.fetch_one(&state.pool).await?;
 
     let rows_sql = format!(
-        "{SEARCH_CTE} SELECT * FROM combined {SEARCH_FILTERS} ORDER BY {sort} LIMIT $15 OFFSET $16"
+        "{SEARCH_CTE} SELECT * FROM combined {SEARCH_FILTERS} ORDER BY {sort} LIMIT $16 OFFSET $17"
     );
     let rows = sqlx::query_as::<_, SearchRow>(&rows_sql)
         .bind(&q_pattern)
@@ -372,6 +382,7 @@ pub async fn search(
         .bind(invoice_pattern.as_deref())
         .bind(payment_pattern.as_deref())
         .bind(period_pattern.as_deref())
+        .bind(org.organization_id)
         .bind(page_size)
         .bind(offset)
         .fetch_all(&state.pool)
@@ -542,6 +553,7 @@ struct RecordResultRow {
 
 async fn results_for_invoice(
     pool: &sqlx::PgPool,
+    organization_id: Uuid,
     invoice_number: &str,
 ) -> Result<Vec<RecordResultRow>, sqlx::Error> {
     sqlx::query_as::<_, RecordResultRow>(
@@ -549,16 +561,18 @@ async fn results_for_invoice(
                 rr.review_required, rr.invoice, rr.payment, rr.criteria
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
-         WHERE rr.invoice_number = $1
+         WHERE rr.invoice_number = $1 AND r.organization_id = $2
          ORDER BY r.created_at DESC, rr.result_order",
     )
     .bind(invoice_number)
+    .bind(organization_id)
     .fetch_all(pool)
     .await
 }
 
 async fn results_for_payment(
     pool: &sqlx::PgPool,
+    organization_id: Uuid,
     payment: &reconciliation_core::model::PaymentRecord,
 ) -> Result<Vec<RecordResultRow>, sqlx::Error> {
     sqlx::query_as::<_, RecordResultRow>(
@@ -566,14 +580,16 @@ async fn results_for_payment(
                 rr.review_required, rr.invoice, rr.payment, rr.criteria
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
-         WHERE ($1::text IS NOT NULL AND (
+         WHERE r.organization_id = $3
+           AND (($1::text IS NOT NULL AND (
                     rr.payment_reference = $1 OR rr.payment ->> 'payment_reference' = $1
                 ))
-            OR ($2::text IS NOT NULL AND rr.payment ->> 'invoice_reference' = $2)
+            OR ($2::text IS NOT NULL AND rr.payment ->> 'invoice_reference' = $2))
          ORDER BY r.created_at DESC, rr.result_order",
     )
     .bind(payment.payment_reference.as_deref())
     .bind(payment.invoice_reference.as_deref())
+    .bind(organization_id)
     .fetch_all(pool)
     .await
 }
@@ -590,14 +606,18 @@ async fn results_for_payment(
 )]
 pub async fn record_detail(
     State(state): State<AppState>,
+    org: OrgContext,
     Path((record_type, id)): Path<(String, Uuid)>,
 ) -> Result<Json<RecordDetailResponse>, AppError> {
+    org.require("reconciliations.read")?;
     match record_type.to_ascii_lowercase().as_str() {
         "invoice" => {
-            let invoice = crate::db::invoice_by_id(&state.pool, id)
+            let invoice = crate::db::invoice_by_id(&state.pool, org.organization_id, id)
                 .await?
                 .ok_or_else(|| AppError::NotFound("Invoice was not found.".to_string()))?;
-            let results = results_for_invoice(&state.pool, &invoice.invoice_number).await?;
+            let results =
+                results_for_invoice(&state.pool, org.organization_id, &invoice.invoice_number)
+                    .await?;
             Ok(Json(RecordDetailResponse {
                 record_type: "invoice".to_string(),
                 invoice: Some(InvoiceDto::from(&invoice)),
@@ -606,10 +626,10 @@ pub async fn record_detail(
             }))
         }
         "payment" => {
-            let payment = crate::db::payment_by_id(&state.pool, id)
+            let payment = crate::db::payment_by_id(&state.pool, org.organization_id, id)
                 .await?
                 .ok_or_else(|| AppError::NotFound("Payment was not found.".to_string()))?;
-            let results = results_for_payment(&state.pool, &payment).await?;
+            let results = results_for_payment(&state.pool, org.organization_id, &payment).await?;
             Ok(Json(RecordDetailResponse {
                 record_type: "payment".to_string(),
                 invoice: None,

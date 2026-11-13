@@ -1,10 +1,13 @@
 pub mod analytics;
 pub mod exceptions;
 pub mod imports;
+pub mod ops;
+pub mod organizations;
 pub mod reconciliations;
 pub mod reports;
 pub mod search;
 pub mod templates;
+pub mod webhooks;
 
 use axum::{extract::State, Json};
 
@@ -35,9 +38,15 @@ pub async fn health() -> Json<HealthResponse> {
     )
 )]
 pub async fn ready(State(state): State<AppState>) -> Result<Json<HealthResponse>, AppError> {
-    sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&state.pool)
-        .await?;
+    let applied_version: Option<i64> =
+        sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations WHERE success")
+            .fetch_one(&state.pool)
+            .await?;
+    if applied_version.unwrap_or_default() < crate::REQUIRED_MIGRATION_VERSION {
+        return Err(AppError::ServiceUnavailable(
+            "Database schema is behind the required migration.".to_string(),
+        ));
+    }
     Ok(Json(HealthResponse {
         status: "ready".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),

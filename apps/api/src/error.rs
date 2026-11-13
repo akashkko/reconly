@@ -16,6 +16,11 @@ pub enum AppError {
     },
     InvalidRequest(String),
     NotFound(String),
+    Unauthorized,
+    Forbidden {
+        code: &'static str,
+        message: String,
+    },
     Conflict {
         code: &'static str,
         message: String,
@@ -23,6 +28,8 @@ pub enum AppError {
     },
     UnsupportedMediaType(String),
     PayloadTooLarge(String),
+    TooManyRequests(String),
+    ServiceUnavailable(String),
     Database(sqlx::Error),
     Internal(String),
 }
@@ -62,6 +69,13 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, "invalid_request", message, None)
             }
             Self::NotFound(message) => (StatusCode::NOT_FOUND, "not_found", message, None),
+            Self::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "Authentication is required.".to_string(),
+                None,
+            ),
+            Self::Forbidden { code, message } => (StatusCode::FORBIDDEN, code, message, None),
             Self::Conflict {
                 code,
                 message,
@@ -76,6 +90,15 @@ impl IntoResponse for AppError {
             Self::PayloadTooLarge(message) => (
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "payload_too_large",
+                message,
+                None,
+            ),
+            Self::TooManyRequests(message) => {
+                (StatusCode::TOO_MANY_REQUESTS, "rate_limited", message, None)
+            }
+            Self::ServiceUnavailable(message) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "service_unavailable",
                 message,
                 None,
             ),

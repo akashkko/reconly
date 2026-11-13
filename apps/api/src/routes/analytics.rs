@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 
+use uuid::Uuid;
+
+use crate::auth::context::OrgContext;
 use crate::dto::money;
 use crate::error::AppError;
 use crate::AppState;
@@ -108,18 +111,22 @@ pub struct AnalyticsResponse {
 )]
 pub async fn get_analytics(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<AnalyticsQuery>,
 ) -> Result<Json<AnalyticsResponse>, AppError> {
+    org.require("analytics.read")?;
     let range = resolve_range(query.from, query.to)?;
     let currency = resolve_currency(query.currency.as_deref())?;
 
-    let status_counts = fetch_status_counts(&state, range, &currency).await?;
-    let review_required = fetch_review_required(&state, range, &currency).await?;
-    let runs = fetch_runs(&state, range, &currency).await?;
-    let matched_value_rows = fetch_matched_value(&state, range, &currency).await?;
-    let activity_rows = fetch_activity(&state, range, &currency).await?;
-    let monthly_rows = fetch_monthly(&state, range, &currency).await?;
-    let exposure_rows = fetch_exposure(&state, range, &currency).await?;
+    let status_counts = fetch_status_counts(&state, org.organization_id, range, &currency).await?;
+    let review_required =
+        fetch_review_required(&state, org.organization_id, range, &currency).await?;
+    let runs = fetch_runs(&state, org.organization_id, range, &currency).await?;
+    let matched_value_rows =
+        fetch_matched_value(&state, org.organization_id, range, &currency).await?;
+    let activity_rows = fetch_activity(&state, org.organization_id, range, &currency).await?;
+    let monthly_rows = fetch_monthly(&state, org.organization_id, range, &currency).await?;
+    let exposure_rows = fetch_exposure(&state, org.organization_id, range, &currency).await?;
 
     let matched = *status_counts.get("matched").unwrap_or(&0);
     let exceptions = status_counts
@@ -221,6 +228,7 @@ pub async fn get_analytics(
 
 async fn fetch_status_counts(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<HashMap<String, i64>, AppError> {
@@ -229,11 +237,13 @@ async fn fetch_status_counts(
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          WHERE r.created_at >= $1 AND r.created_at < $2 AND rr.currency = $3
+           AND r.organization_id = $4
          GROUP BY rr.status",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows.into_iter().collect())
@@ -241,6 +251,7 @@ async fn fetch_status_counts(
 
 async fn fetch_review_required(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<i64, AppError> {
@@ -249,26 +260,35 @@ async fn fetch_review_required(
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          WHERE r.created_at >= $1 AND r.created_at < $2
-           AND rr.currency = $3 AND rr.review_required",
+           AND rr.currency = $3 AND rr.review_required
+           AND r.organization_id = $4",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(count)
 }
 
-async fn fetch_runs(state: &AppState, range: DateRange, currency: &str) -> Result<i64, AppError> {
+async fn fetch_runs(
+    state: &AppState,
+    organization_id: Uuid,
+    range: DateRange,
+    currency: &str,
+) -> Result<i64, AppError> {
     let count = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(DISTINCT r.id)::bigint
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
-         WHERE r.created_at >= $1 AND r.created_at < $2 AND rr.currency = $3",
+         WHERE r.created_at >= $1 AND r.created_at < $2 AND rr.currency = $3
+           AND r.organization_id = $4",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(count)
@@ -276,6 +296,7 @@ async fn fetch_runs(state: &AppState, range: DateRange, currency: &str) -> Resul
 
 async fn fetch_matched_value(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<Vec<(NaiveDate, Decimal)>, AppError> {
@@ -284,12 +305,14 @@ async fn fetch_matched_value(
                 SUM(COALESCE(jsonb_extract_path_text(r.summary, 'matched_by_currency', $1::text)::numeric, 0)) AS value
          FROM reconciliations r
          WHERE r.created_at >= $2 AND r.created_at < $3
+           AND r.organization_id = $4
          GROUP BY bucket
          ORDER BY bucket",
     )
     .bind(currency)
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows)
@@ -297,6 +320,7 @@ async fn fetch_matched_value(
 
 async fn fetch_activity(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<Vec<(NaiveDate, i64, i64)>, AppError> {
@@ -307,12 +331,14 @@ async fn fetch_activity(
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          WHERE r.created_at >= $1 AND r.created_at < $2 AND rr.currency = $3
+           AND r.organization_id = $4
          GROUP BY bucket
          ORDER BY bucket",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows)
@@ -320,6 +346,7 @@ async fn fetch_activity(
 
 async fn fetch_monthly(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<Vec<(NaiveDate, i64, i64)>, AppError> {
@@ -330,12 +357,14 @@ async fn fetch_monthly(
          FROM reconciliation_results rr
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          WHERE r.created_at >= $1 AND r.created_at < $2 AND rr.currency = $3
+           AND r.organization_id = $4
          GROUP BY bucket
          ORDER BY bucket",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows)
@@ -343,6 +372,7 @@ async fn fetch_monthly(
 
 async fn fetch_exposure(
     state: &AppState,
+    organization_id: Uuid,
     range: DateRange,
     currency: &str,
 ) -> Result<Vec<(String, Decimal)>, AppError> {
@@ -367,11 +397,13 @@ async fn fetch_exposure(
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          WHERE r.created_at >= $1 AND r.created_at < $2
            AND rr.currency = $3 AND rr.status <> 'matched'
+           AND r.organization_id = $4
          GROUP BY rr.status",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(currency)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?;
     Ok(rows)
@@ -477,8 +509,10 @@ struct FindingRow {
 )]
 pub async fn list_findings(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<FindingsQuery>,
 ) -> Result<Json<FindingsResponse>, AppError> {
+    org.require("analytics.read")?;
     let range = resolve_range(query.from, query.to)?;
     let currency = resolve_currency(query.currency.as_deref())?;
     let status = query
@@ -512,13 +546,15 @@ pub async fn list_findings(
            AND ($4::text IS NULL OR rr.status = $4)
            AND ($5::text IS NULL
                 OR ($5 = 'matched' AND rr.status = 'matched')
-                OR ($5 = 'exception' AND rr.status <> 'matched'))",
+                OR ($5 = 'exception' AND rr.status <> 'matched'))
+           AND r.organization_id = $6",
     )
     .bind(range.from_at)
     .bind(range.to_exclusive_at)
     .bind(&currency)
     .bind(status.as_deref())
     .bind(group)
+    .bind(org.organization_id)
     .fetch_one(&state.pool)
     .await?;
 
@@ -534,6 +570,7 @@ pub async fn list_findings(
            AND ($5::text IS NULL
                 OR ($5 = 'matched' AND rr.status = 'matched')
                 OR ($5 = 'exception' AND rr.status <> 'matched'))
+           AND r.organization_id = $8
          ORDER BY r.created_at DESC, rr.reconciliation_id, rr.result_order
          LIMIT $6 OFFSET $7",
     )
@@ -544,6 +581,7 @@ pub async fn list_findings(
     .bind(group)
     .bind(limit)
     .bind(offset)
+    .bind(org.organization_id)
     .fetch_all(&state.pool)
     .await?;
 
