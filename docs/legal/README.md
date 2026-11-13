@@ -40,7 +40,7 @@ not access control. The demo is not suitable for real financial data.
 | Web server logs | Nginx access logging is enabled in the supplied image; it may record IP, time, request URL, status, referrer and user-agent. |
 | Application logs | Rust/Tracing logs at configured level; not designed to log CSV payloads, supplier names, amounts or references. |
 | Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes and status history in PostgreSQL. Raw CSV files are not retained as separate files by the application. |
-| Database | PostgreSQL 16; local Docker volume in Compose. The repository supports a Railway PostgreSQL target. |
+| Database | PostgreSQL 16; local Docker volume in Compose. The deployment guide supports Neon or Supabase PostgreSQL and a Render API target. |
 | Frontend hosting | Local nginx container. The deployment guide describes a Vercel target; a live deployment and region are not verified here. |
 | Fonts | Google Fonts (Inter and IBM Plex Mono) are requested from Google. |
 | Analytics/advertising | None in the application code. |
@@ -52,8 +52,8 @@ The following items must be confirmed by the deployment owner before these docum
 public or commercial service:
 
 1. The actual public demo host, hosting provider, region and whether the demo is currently live.
-2. Whether Vercel, Railway or another provider sets platform cookies, keeps access logs or enables
-   backups, and for how long.
+2. Whether Vercel, Render, Neon, Supabase or another provider sets platform cookies, keeps access
+   logs or enables backups, and for how long.
 3. The privacy contact channel. The current pages use the public GitHub issue tracker and ask users
    not to post sensitive information; a dedicated private privacy contact should be added before
    commercial use.

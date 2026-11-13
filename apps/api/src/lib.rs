@@ -127,7 +127,13 @@ pub struct ApiDoc;
 pub fn app(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(state.cors_allowed_origins.clone()))
-        .allow_methods([Method::GET, Method::POST])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PATCH,
+            Method::PUT,
+            Method::DELETE,
+        ])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
     let body_limit = state.max_upload_bytes.saturating_add(1024 * 1024);
 

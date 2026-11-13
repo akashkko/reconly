@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::{header, HeaderValue, Request, StatusCode};
+use axum::http::{header, HeaderValue, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use reconly_api::{app, AppState};
 use serde_json::{json, Value};
@@ -441,6 +441,38 @@ async fn cors_allows_only_configured_origins(pool: PgPool) {
         .headers()
         .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
         .is_none());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cors_preflight_allows_write_methods(pool: PgPool) {
+    let request = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/api/v1/exceptions/00000000-0000-0000-0000-000000000000/status")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+        .body(Body::empty())
+        .expect("request");
+    let response = app(test_state(pool, 1_000))
+        .oneshot(request)
+        .await
+        .expect("response");
+
+    assert!(response.status().is_success());
+    assert_eq!(
+        response
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|value| value.to_str().ok()),
+        Some("http://localhost:5173")
+    );
+    let methods = response
+        .headers()
+        .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    for method in ["GET", "POST", "PATCH", "PUT", "DELETE"] {
+        assert!(methods.contains(method), "missing {method} in {methods}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

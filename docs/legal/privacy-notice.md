@@ -71,18 +71,19 @@ menu.
 
 ### Sharing and third parties
 
-The repository supports a Vercel-hosted frontend and a Railway-hosted API/PostgreSQL database. If a
-hosted demo uses that architecture, Vercel and Railway process data as hosting providers. The active
-host and region are not verified in this repository. Google Fonts is used for font delivery. GitHub
-hosts the source repository and processes information when you use its issue tracker. Reconly does
-not sell personal data or share it for advertising.
+The repository supports a Vercel-hosted frontend, a Render-hosted API and a Neon or Supabase
+PostgreSQL database. If a hosted demo uses that architecture, Vercel, Render and the database
+provider process data as hosting providers. The active host and region are not verified in this
+repository. Google Fonts is used for font delivery. GitHub hosts the source repository and processes
+information when you use its issue tracker. Reconly does not sell personal data or share it for
+advertising.
 
 ### Cross-border processing
 
-The local Compose stack runs on the machine where it starts. A Vercel/Railway deployment would process
-data outside Malaysia, and Google Fonts may process request data globally. The exact hosting region
-and any transfer safeguards require operator confirmation before real personal data is processed.
-Do not upload real personal data to this demo.
+The local Compose stack runs on the machine where it starts. A Vercel/Render/Neon/Supabase
+deployment would process data outside Malaysia, and Google Fonts may process request data globally.
+The exact hosting region and any transfer safeguards require operator confirmation before real
+personal data is processed. Do not upload real personal data to this demo.
 
 ### Security
 
@@ -167,16 +168,17 @@ carian terkini boleh dikosongkan melalui menu carian.
 
 ### Perkongsian, pemindahan rentas sempadan dan keselamatan
 
-Repositori menyokong frontend Vercel dan API/pangkalan data PostgreSQL Railway. Jika demo yang
-dihoskan menggunakan seni bina itu, Vercel dan Railway memproses data sebagai penyedia pengehosan.
-Hos dan wilayah aktif tidak disahkan dalam repositori ini. Google Fonts digunakan untuk penghantaran
-fon. GitHub mengehoskan repositori sumber dan memproses maklumat apabila anda menggunakan penjejak
-isunya. Reconly tidak menjual data peribadi atau berkongsinya untuk pengiklanan.
+Repositori menyokong frontend Vercel, API Render dan pangkalan data PostgreSQL Neon atau Supabase.
+Jika demo yang dihoskan menggunakan seni bina itu, Vercel, Render dan penyedia pangkalan data
+memproses data sebagai penyedia pengehosan. Hos dan wilayah aktif tidak disahkan dalam repositori
+ini. Google Fonts digunakan untuk penghantaran fon. GitHub mengehoskan repositori sumber dan
+memproses maklumat apabila anda menggunakan penjejak isunya. Reconly tidak menjual data peribadi atau
+berkongsinya untuk pengiklanan.
 
-Susunan Docker Compose setempat berjalan pada mesin tempat ia dimulakan. Deployment Vercel/Railway
-akan memproses data di luar Malaysia, dan Google Fonts mungkin memproses data permintaan secara
-global. Wilayah pengehosan sebenar dan sebarang jaminan pemindahan memerlukan pengesahan pengendali
-sebelum data peribadi sebenar diproses. Jangan muat naik data peribadi sebenar.
+Susunan Docker Compose setempat berjalan pada mesin tempat ia dimulakan. Deployment
+Vercel/Render/Neon/Supabase akan memproses data di luar Malaysia, dan Google Fonts mungkin memproses
+data permintaan secara global. Wilayah pengehosan sebenar dan sebarang jaminan pemindahan memerlukan
+pengesahan pengendali sebelum data peribadi sebenar diproses. Jangan muat naik data peribadi sebenar.
 
 Reconly menggunakan had muat naik 10 MB, had 10,000 baris CSV, pengesahan CSV pelayan, SQL
 berparameter, pengelakan formula eksport, kontainer bukan root dan pengepala keselamatan web. Tiada
