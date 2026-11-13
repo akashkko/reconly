@@ -11,6 +11,7 @@ axum.workspace = true
 chrono.workspace = true
 csv.workspace = true
 dotenvy.workspace = true
+image.workspace = true
 printpdf.workspace = true
 reconciliation-core = { path = "../../crates/reconciliation-core" }
 rust_decimal.workspace = true
@@ -30,4 +31,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 http-body-util = "0.1"
+lopdf = "0.31"
 tower = { version = "0.5", features = ["util"] }

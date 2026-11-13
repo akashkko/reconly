@@ -2,6 +2,7 @@ pub mod config;
 pub mod db;
 pub mod dto;
 pub mod error;
+pub mod reporting;
 pub mod routes;
 
 use axum::{
