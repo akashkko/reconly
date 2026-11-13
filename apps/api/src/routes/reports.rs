@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::io::{BufWriter, Cursor};
 use std::str::FromStr;
 
 use axum::{
@@ -8,7 +7,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use printpdf::*;
 use reconciliation_core::model::{
     is_supported_currency, ReconciliationStatus, SUPPORTED_CURRENCIES,
 };
@@ -73,7 +71,7 @@ impl ReportFormat {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ReportType {
+pub(crate) enum ReportType {
     Summary,
     Matched,
     UnmatchedInvoices,
@@ -99,7 +97,7 @@ impl ReportType {
         }
     }
 
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Self::Summary => "Reconciliation summary",
             Self::Matched => "Matched transactions",
@@ -113,42 +111,47 @@ impl ReportType {
 }
 
 #[derive(Debug, Clone)]
-struct ReportRow {
-    status: String,
-    review_required: bool,
-    invoice_number: String,
-    supplier_name: String,
-    invoice_date: String,
-    invoice_amount: String,
-    invoice_currency: String,
-    payment_reference: String,
-    payment_date: String,
-    payment_amount: String,
-    payment_currency: String,
-    variance: String,
-    explanation: String,
-    exception_reference: String,
-    exception_status: String,
+pub(crate) struct ReportRow {
+    pub(crate) status: String,
+    pub(crate) review_required: bool,
+    pub(crate) invoice_number: String,
+    pub(crate) supplier_name: String,
+    pub(crate) invoice_date: String,
+    pub(crate) invoice_amount: String,
+    pub(crate) invoice_currency: String,
+    pub(crate) payment_reference: String,
+    pub(crate) payment_invoice_reference: String,
+    pub(crate) payment_date: String,
+    pub(crate) payment_amount: String,
+    pub(crate) payment_currency: String,
+    pub(crate) variance: String,
+    pub(crate) explanation: String,
+    pub(crate) exception_reference: String,
+    pub(crate) exception_status: String,
 }
 
 #[derive(Debug, Clone)]
-struct ReportData {
-    title: &'static str,
-    period: String,
-    generated_at: DateTime<Utc>,
-    currency: String,
-    source_files: Vec<String>,
-    total_invoice_value: Decimal,
-    total_payment_value: Decimal,
-    matched_amount: Decimal,
-    matched_count: usize,
-    unmatched_invoice_count: usize,
-    unmatched_invoice_amount: Decimal,
-    unmatched_payment_count: usize,
-    unmatched_payment_amount: Decimal,
-    discrepancy_count: usize,
-    exception_counts: BTreeMap<String, usize>,
-    rows: Vec<ReportRow>,
+pub(crate) struct ReportData {
+    pub(crate) title: &'static str,
+    pub(crate) report_type: ReportType,
+    pub(crate) reconciliation_id: Uuid,
+    pub(crate) period: String,
+    pub(crate) period_start: Option<NaiveDate>,
+    pub(crate) period_end: Option<NaiveDate>,
+    pub(crate) generated_at: DateTime<Utc>,
+    pub(crate) currency: String,
+    pub(crate) source_files: Vec<String>,
+    pub(crate) total_invoice_value: Decimal,
+    pub(crate) total_payment_value: Decimal,
+    pub(crate) matched_amount: Decimal,
+    pub(crate) matched_count: usize,
+    pub(crate) unmatched_invoice_count: usize,
+    pub(crate) unmatched_invoice_amount: Decimal,
+    pub(crate) unmatched_payment_count: usize,
+    pub(crate) unmatched_payment_amount: Decimal,
+    pub(crate) discrepancy_count: usize,
+    pub(crate) exception_counts: BTreeMap<String, usize>,
+    pub(crate) rows: Vec<ReportRow>,
 }
 
 #[utoipa::path(
@@ -216,7 +219,7 @@ pub async fn generate_report(
     let bytes = match format {
         ReportFormat::Csv => render_csv(&data).into_bytes(),
         ReportFormat::Xlsx => render_xlsx(&data)?,
-        ReportFormat::Pdf => render_pdf(&data)?,
+        ReportFormat::Pdf => crate::reporting::render_pdf(&data)?,
     };
 
     let mut response = (StatusCode::OK, bytes).into_response();
@@ -375,6 +378,11 @@ fn build_report_data(
                 .as_ref()
                 .and_then(|payment| payment.payment_reference.clone())
                 .unwrap_or_default(),
+            payment_invoice_reference: result
+                .payment
+                .as_ref()
+                .and_then(|payment| payment.invoice_reference.clone())
+                .unwrap_or_default(),
             payment_date: result
                 .payment
                 .as_ref()
@@ -402,10 +410,14 @@ fn build_report_data(
 
     ReportData {
         title: report_type.title(),
+        report_type,
+        reconciliation_id: detail.id,
         period: detail
             .period_label
             .clone()
             .unwrap_or_else(|| detail.created_at.to_string()),
+        period_start: detail.period_start,
+        period_end: detail.period_end,
         generated_at: Utc::now(),
         currency: currency.to_string(),
         source_files,
@@ -701,183 +713,6 @@ fn render_xlsx(data: &ReportData) -> Result<Vec<u8>, AppError> {
     workbook
         .save_to_buffer()
         .map_err(|e| AppError::Internal(e.to_string()))
-}
-
-fn render_pdf(data: &ReportData) -> Result<Vec<u8>, AppError> {
-    let (document, first_page, first_layer) =
-        PdfDocument::new("Reconly report", Mm(210.0), Mm(297.0), "Report");
-    let font = document
-        .add_builtin_font(BuiltinFont::Helvetica)
-        .map_err(|error| AppError::Internal(error.to_string()))?;
-    let mut page = first_page;
-    let mut layer = first_layer;
-    let mut y = 280.0;
-    let write_line = |text: &str,
-                      size: f32,
-                      document: &PdfDocumentReference,
-                      page: &mut PdfPageIndex,
-                      layer: &mut PdfLayerIndex,
-                      y: &mut f32| {
-        if *y < 16.0 {
-            let (next_page, next_layer) = document.add_page(Mm(210.0), Mm(297.0), "Report");
-            *page = next_page;
-            *layer = next_layer;
-            *y = 280.0;
-        }
-        document.get_page(*page).get_layer(*layer).use_text(
-            ascii(text),
-            size,
-            Mm(14.0),
-            Mm(*y),
-            &font,
-        );
-        *y -= size + 3.0;
-    };
-    write_line(data.title, 16.0, &document, &mut page, &mut layer, &mut y);
-    write_line(
-        &format!("Period: {}   Currency: {}", data.period, data.currency),
-        10.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!("Generated: {}", data.generated_at.to_rfc3339()),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!("Source files: {}", data.source_files.join(" | ")),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!(
-            "Total invoice value: {} {}",
-            money(data.total_invoice_value),
-            data.currency
-        ),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!(
-            "Total payment value: {} {}",
-            money(data.total_payment_value),
-            data.currency
-        ),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!(
-            "Matched: {} transactions / {} {}",
-            data.matched_count,
-            money(data.matched_amount),
-            data.currency
-        ),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!(
-            "Unmatched invoices: {} / {} {}",
-            data.unmatched_invoice_count,
-            money(data.unmatched_invoice_amount),
-            data.currency
-        ),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!(
-            "Unmatched payments: {} / {} {}",
-            data.unmatched_payment_count,
-            money(data.unmatched_payment_amount),
-            data.currency
-        ),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    write_line(
-        &format!("Discrepancies: {}", data.discrepancy_count),
-        9.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    for (status, count) in &data.exception_counts {
-        write_line(
-            &format!("Exception {status}: {count}"),
-            9.0,
-            &document,
-            &mut page,
-            &mut layer,
-            &mut y,
-        );
-    }
-    y -= 5.0;
-    write_line(
-        "status | invoice | supplier | amount | payment | variance | exception",
-        8.0,
-        &document,
-        &mut page,
-        &mut layer,
-        &mut y,
-    );
-    for row in &data.rows {
-        let line = format!(
-            "{} | {} | {} | {} {} | {} | {} | {}",
-            row.status,
-            row.invoice_number,
-            row.supplier_name,
-            row.invoice_amount,
-            row.invoice_currency,
-            row.payment_reference,
-            row.variance,
-            row.exception_reference
-        );
-        write_line(&line, 7.5, &document, &mut page, &mut layer, &mut y);
-    }
-    let cursor = Cursor::new(Vec::new());
-    let mut writer = BufWriter::new(cursor);
-    document
-        .save(&mut writer)
-        .map_err(|error| AppError::Internal(error.to_string()))?;
-    let cursor = writer
-        .into_inner()
-        .map_err(|error| AppError::Internal(error.to_string()))?;
-    Ok(cursor.into_inner())
-}
-
-fn ascii(value: &str) -> String {
-    value
-        .chars()
-        .map(|ch| if ch.is_ascii() { ch } else { '?' })
-        .collect()
 }
 
 fn safe_cell(value: &str) -> String {
