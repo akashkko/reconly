@@ -8,6 +8,11 @@
 | Engine | PostgreSQL 16 |
 | Related | [Architecture](architecture.md) · [API contract](api-contract.md) · [Data flow](data-flow.md) |
 
+> **Phase 4 planned:** this document describes the current single-tenant schema.
+> Authentication and organization ownership are planned in
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md); they are not
+> implemented in the migrations yet.
+
 ## 1. Design goals
 
 - Persist validated imports without storing raw file bodies.

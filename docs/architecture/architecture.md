@@ -11,6 +11,11 @@
 > The API and web applications are being built in Phases 2 and 3. This document
 > describes the target architecture those components implement; it does not
 > claim they are already merged.
+>
+> **Phase 4 planned:** managed authentication and organization multi-tenancy are
+> specified in the local Phase 4 planning document and
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The current
+> implementation remains single-tenant until that work is approved and merged.
 
 ## 1. Purpose and scope
 

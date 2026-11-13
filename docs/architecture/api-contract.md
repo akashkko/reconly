@@ -3,6 +3,12 @@
 Base path: `/api/v1`. All request and response bodies are JSON unless stated.
 Monetary values are **decimal strings** (`"1200.00"`) in every JSON payload.
 
+> **Phase 4 planned:** the current contract has no authentication or tenancy.
+> Authentication, organization scoping and the production removal of API
+> documentation are planned in
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md) and are not
+> implemented yet.
+
 ## Errors
 
 ```json

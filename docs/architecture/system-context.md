@@ -6,6 +6,11 @@
 | Last updated | 2026-11-12 |
 | Related | [Architecture](architecture.md) · [Data flow](data-flow.md) · [PRD](../product/PRD.md) |
 
+> **Phase 4 planned:** this context describes the current no-auth, single-tenant
+> system. Clerk authentication and organization tenancy are planned in
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md); they are not
+> implemented yet.
+
 ## 1. Purpose
 
 This document defines Reconly's system boundary in C4 style: who uses it, which
