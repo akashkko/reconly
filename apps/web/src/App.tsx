@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { LegalShell } from '@/components/legal/LegalShell';
 import { AppShell } from '@/components/layout/AppShell';
 import { ComparePage } from '@/pages/ComparePage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -7,6 +8,10 @@ import { ExceptionsPage } from '@/pages/ExceptionsPage';
 import { FindingsPage } from '@/pages/FindingsPage';
 import { HistoryPage } from '@/pages/HistoryPage';
 import { ImportsPage } from '@/pages/ImportsPage';
+import { CookiePage } from '@/pages/legal/CookiePage';
+import { PrivacyPage } from '@/pages/legal/PrivacyPage';
+import { SecurityPage } from '@/pages/legal/SecurityPage';
+import { TermsPage } from '@/pages/legal/TermsPage';
 import { NewReconciliationPage } from '@/pages/NewReconciliationPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ReconciliationDetailPage } from '@/pages/ReconciliationDetailPage';
@@ -32,6 +37,12 @@ export default function App() {
           <Route path="reconciliations/compare" element={<ComparePage />} />
           <Route path="reconciliations/:id" element={<ReconciliationDetailPage />} />
           <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route element={<LegalShell />}>
+          <Route path="legal/privacy" element={<PrivacyPage />} />
+          <Route path="legal/terms" element={<TermsPage />} />
+          <Route path="legal/cookies" element={<CookiePage />} />
+          <Route path="legal/security" element={<SecurityPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
