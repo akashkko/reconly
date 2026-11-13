@@ -98,7 +98,11 @@ npm run test:run
 
 ## Known limitations
 
-- Single-user MVP; there is no authentication or multi-tenancy in this UI.
+- Clerk authentication and organization membership are required when
+  `VITE_CLERK_PUBLISHABLE_KEY` is configured. Without it, the UI runs in a local
+  test mode that still depends on the API's auth mode.
+- Optional Clerk code adds a large client bundle; route-level code splitting is a
+  possible follow-up.
 - The dashboard matched-amount KPI is displayed as GBP because the summary DTO
   does not carry a currency. Multi-currency runs should not be summed for
   accounting purposes.

@@ -16,6 +16,16 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build: .
+    command: ["reconly-migrate"]
+    environment:
+      DATABASE_URL: postgres://reconly:reconly@db:5432/reconly
+      RUST_LOG: reconly_migrate=info,sqlx=warn
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build: .
     environment:
@@ -25,13 +35,17 @@ services:
       MAX_UPLOAD_BYTES: 10485760
       MAX_CSV_ROWS: 10000
       RUST_LOG: reconly_api=info,tower_http=info
+      # Local Compose uses the fixed test identity. Never enable this in production.
+      AUTH_TEST_MODE: ${AUTH_TEST_MODE:-true}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      MAINTENANCE_MODE: ${MAINTENANCE_MODE:-false}
     ports:
       - "8080:8080"
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/ready || exit 1"]
       interval: 10s
@@ -40,7 +54,11 @@ services:
       retries: 5
 
   web:
-    build: ./apps/web
+    build:
+      context: ./apps/web
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:-}
     ports:
       - "3000:8080"
     restart: unless-stopped

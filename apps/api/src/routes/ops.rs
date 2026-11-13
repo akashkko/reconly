@@ -6,6 +6,16 @@ use axum::{
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+type WebhookEventRow = (
+    String,
+    String,
+    String,
+    i32,
+    Option<String>,
+    Option<String>,
+    Option<chrono::DateTime<chrono::Utc>>,
+);
+
 use crate::{
     audit::{self, AuditEvent},
     auth::LEGACY_ORGANIZATION_ID,
@@ -24,15 +34,7 @@ pub async fn list_webhooks(
     )
     .fetch_all(&state.pool)
     .await?;
-    let events: Vec<(
-        String,
-        String,
-        String,
-        i32,
-        Option<String>,
-        Option<String>,
-        Option<chrono::DateTime<chrono::Utc>>,
-    )> = sqlx::query_as(
+    let events: Vec<WebhookEventRow> = sqlx::query_as(
         "SELECT svix_id, event_type, state, attempts, dependency_missing,
                 last_error_code, next_attempt_at
          FROM clerk_webhook_events

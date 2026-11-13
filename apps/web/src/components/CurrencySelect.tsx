@@ -46,23 +46,15 @@ export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
       }
     }
 
-    function handleScroll() {
-      setOpen(false);
-    }
-
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', handleScroll);
 
     const firstOption = menuRef.current?.querySelector<HTMLButtonElement>('[role="option"]');
-    firstOption?.focus();
+    firstOption?.focus({ preventScroll: true });
 
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScroll, true);
-      window.removeEventListener('resize', handleScroll);
     };
   }, [open]);
 
@@ -95,7 +87,7 @@ export function CurrencySelect({ value, onChange }: CurrencySelectProps) {
     const currentIndex = options.indexOf(document.activeElement as HTMLButtonElement);
     const direction = event.key === 'ArrowDown' ? 1 : -1;
     const nextIndex = (currentIndex + direction + options.length) % options.length;
-    options[nextIndex]?.focus();
+    options[nextIndex]?.focus({ preventScroll: true });
   }
 
   return (

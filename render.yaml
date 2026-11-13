@@ -4,10 +4,12 @@ services:
     runtime: docker
     plan: free
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /health
-    autoDeploy: true
+    healthCheckPath: /ready
+    autoDeploy: false
     envVars:
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
         sync: false
       - key: CORS_ALLOWED_ORIGINS
         value: https://reconly-mu.vercel.app
@@ -17,3 +19,29 @@ services:
         value: "10485760"
       - key: MAX_CSV_ROWS
         value: "10000"
+      - key: API_DOCS_ENABLED
+        value: "false"
+      - key: AUTH_TEST_MODE
+        value: "false"
+      - key: MAINTENANCE_MODE
+        value: "false"
+      - key: CLERK_ISSUER
+        sync: false
+      - key: CLERK_JWKS_URL
+        sync: false
+      - key: CLERK_AUTHORIZED_PARTIES
+        sync: false
+      - key: CLERK_AUDIENCE
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_WEBHOOK_SIGNING_SECRET
+        sync: false
+      - key: LEGACY_CLERK_ORG_ID
+        sync: false
+      - key: OPS_ADMIN_TOKEN
+        sync: false
+      - key: OPS_ADMIN_TOKEN_PREVIOUS
+        sync: false
+      - key: WEBHOOK_PAYLOAD_ENCRYPTION_KEY
+        sync: false

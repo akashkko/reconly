@@ -22,8 +22,9 @@
 | Preview | Pull-request review | Vercel preview deployment | Render service (optional) | Neon branch or staging database |
 | Production | MVP demo / single-user use | Vercel `sin1` (Singapore) | Render Singapore (Southeast Asia) | Neon PostgreSQL, Asia Pacific (Singapore) |
 
-There is no authentication. Production must be treated as a single-user,
-privately shared deployment, not a public multi-tenant service.
+Business routes require Clerk authentication and an active organization membership.
+Production is organization-scoped; the production migration remains an explicit
+approved maintenance operation.
 
 ## 2. Prerequisites
 
@@ -108,9 +109,10 @@ volumes:
 
 ### 4.2 Apply migrations
 
-The API embeds `migrations/` with `sqlx::migrate!` and applies pending migrations
-at startup. Starting the API is the migration step. `sqlx-cli` is optional and
-is not installed in the runtime image.
+The API embeds `migrations/` with `sqlx::migrate!` but does not apply them at
+startup. Run the `reconly-migrate` binary/job before the API during an approved
+maintenance window. `sqlx-cli` is optional and is not installed in the runtime
+image.
 
 Migrations are append-only. Create new files with
 `sqlx migrate add <description>`; never edit an applied migration.
@@ -155,17 +157,15 @@ This starts PostgreSQL, the API and the nginx frontend. Open
 
 | Rule | Detail |
 | --- | --- |
-| Naming | `NNNN_description.sql` sequential (next `0002_...`) |
+| Naming | `NNNN_description.sql` sequential (next `0005_...`) |
 | Applied files | Immutable |
-| Execution | Embedded SQLx migrations run when the API starts. Keep one API replica during a release migration. |
+| Execution | `reconly-migrate` runs embedded migrations as an explicit job; the API only checks the schema version. |
 | Failure | The API exits; do not promote that revision. Restore the previous image. |
 | Backwards compatibility | Required for at least one deploy cycle (expand/contract) |
 | Destructive changes | Require backup and explicit approval |
 
-The runtime image does not include `sqlx-cli`. Do not use `sqlx migrate run` as
-a Railway release command. If a separate migration job is preferred, build a
-dedicated image containing `sqlx-cli` and a DDL-capable role; do not mix both
-models.
+The runtime image includes `reconly-migrate`. Run it as a one-off job with
+`DATABASE_URL_UNPOOLED`; do not run migrations from API startup.
 
 ## 6. Backend deployment — Railway
 
@@ -180,11 +180,11 @@ models.
    - `RUST_LOG=info`.
 5. Set the health check path to `/ready` (database-aware readiness); `/health`
    is liveness only.
-6. **Access control warning:** the MVP has no authentication. Enable public
-   networking only behind an authenticating edge proxy/VPN and with synthetic
-   data, or keep the service private. CORS is not access control.
-7. Migrations run automatically at API startup. Deploy one replica for the
-   release and watch startup logs for migration failure.
+6. **Access control:** configure Clerk, `CLERK_SECRET_KEY`,
+   `CLERK_WEBHOOK_SIGNING_SECRET`, `LEGACY_CLERK_ORG_ID`, and the operator
+   webhook token. CORS is not access control.
+7. Run the explicit `reconly-migrate` job during the approved maintenance
+   window. The API checks the schema version and does not migrate at startup.
 8. Deploy and verify `/ready`, the Home analytics endpoint, and one
    import → reconcile → review → export cycle with sample data.
 

@@ -110,6 +110,7 @@ struct CompleteListing {
     memberships: HashSet<String>,
 }
 
+#[allow(clippy::explicit_counter_loop)]
 async fn complete_membership_listing(
     clerk: &crate::auth::clerk_api::ClerkClient,
     organization_id: &str,

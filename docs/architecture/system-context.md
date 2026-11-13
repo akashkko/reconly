@@ -3,13 +3,13 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-13 |
 | Related | [Architecture](architecture.md) · [Data flow](data-flow.md) · [PRD](../product/PRD.md) |
 
-> **Phase 4 planned:** this context describes the current no-auth, single-tenant
-> system. Clerk authentication and organization tenancy are planned in
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md); they are not
-> implemented yet.
+> **Phase 4 implemented:** Clerk provides authentication and organization
+> membership, and the API enforces organization-scoped fixed roles. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
+> migration has not been executed.
 
 ## 1. Purpose
 
@@ -132,7 +132,7 @@ flowchart TB
 - Deterministic matching, duplicate detection, discrepancy classification,
   ambiguous/missing/unmatched reporting.
 - Persisted reconciliation history and CSV export.
-- Single-user web dashboard and REST API.
+- Clerk-authenticated, organization-scoped web dashboard and REST API.
 - Local Docker development and free-tier demonstration deployment.
 
 ### Out of scope

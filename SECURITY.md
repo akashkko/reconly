@@ -7,10 +7,10 @@ public demo must be used with synthetic data only. Do not upload real financial
 records, confidential business information, personal data, bank account details
 or payment card data.
 
-There is no authentication, authorisation or rate limiting in the current API.
-Anyone who can reach a public deployment may be able to read, modify, export or
-delete its data. CORS is not access control. Legal and data-handling disclosures
-are available in the application under `/legal/` and in
+Clerk provides authentication and organization membership. The API verifies Clerk
+session JWTs locally and enforces the five fixed Reconly roles against
+organization-scoped data. CORS is not access control. Legal and data-handling
+disclosures are available in the application under `/legal/` and in
 [`docs/legal/`](docs/legal/README.md).
 
 ## Supported versions
@@ -31,15 +31,31 @@ owner privately with:
 
 Do not include live financial data, credentials or personal data in a report.
 
-## MVP security model
+## Security model
 
-Reconly 0.1 is a **single-user, single-workspace application with no
-authentication**. It is suitable for local or private deployment behind an
-access-controlled network. It must not be exposed as a public multi-tenant
-service.
+Reconly is an authenticated, organization-scoped application. Clerk owns
+credentials, sessions, email verification, password recovery and organization
+membership. Reconly owns the application roles, permission policy, financial
+data and audit log.
 
 ### Implemented controls
 
+- Clerk session JWTs are verified locally against cached JWKS with issuer,
+  audience, authorized-party, algorithm and time validation.
+- Five fixed application roles are enforced by the Rust API; Clerk organization
+  roles are never used for financial authorization.
+- Every business row and query is scoped by `organization_id`; composite foreign
+  keys prevent cross-organization parent links. Cross-tenant IDs return `404`.
+- Ownership is explicit, transactional and restricted to the verified Clerk
+  organization creator. At most one active Owner is enforced by a partial unique
+  index; an active organization cannot exist without an Owner.
+- Clerk webhooks are Svix-signed and processed through a durable five-state
+  state machine. Failed events are recoverable from current Clerk state or a
+  short-lived encrypted audit fallback; recovery never grants Owner.
+- Membership reconciliation uses complete paginated listings, honors rate
+  limits/backoff and does not revoke from an incomplete listing.
+- Audit rows are append-only and use deterministic event keys for retry
+  idempotency.
 - CSV uploads are restricted by `.csv` extension, CSV media type, a 10 MB body
   limit and a 10,000 data-row limit.
 - CSV rows are validated before persistence; imports with errors persist
@@ -53,21 +69,27 @@ service.
   carriage return) with an apostrophe unless the cell is numeric.
 - Secrets are read from environment variables; `.env` files are ignored.
 - Docker runtimes are non-root: API UID 10001 and nginx UID 101.
-- `/health` is liveness; `/ready` verifies the database. The API drains on
-  SIGTERM and Compose healthchecks gate the web service on API readiness.
+- `/health` is liveness; `/ready` verifies the database schema version. The API
+  drains on SIGTERM and Compose healthchecks gate the web service on API
+  readiness. Production migrations run through the explicit `reconly-migrate`
+  job, not on API startup.
+- Production Swagger/OpenAPI is disabled. The shared operator webhook endpoint is
+  disabled by default and requires a constant-time token, rate limiting and
+  audit.
 - The frontend sets `X-Content-Type-Options`, `X-Frame-Options` and
   `Referrer-Policy` headers through nginx.
 
 ### Known gaps before public deployment
 
-- No authentication, session management, MFA or per-user authorisation.
-- No rate limiting or request throttling.
+- No general API rate limiting outside the operator webhook endpoint.
 - No malware scanning of uploaded files (CSV only, but still untrusted input).
 - No encrypted-at-rest configuration in the application; rely on the database
   provider and disk encryption.
-- No formal audit log of human review decisions.
+- Operator webhook access uses one shared token rather than per-operator
+  accounts; individual attribution is not claimed.
 - Dependency and container vulnerability scanning are not yet automated beyond
   `npm audit` and CI builds.
+- A hosted backup/restore drill remains outstanding.
 
 Address these gaps before handling real financial data in a public deployment.
 

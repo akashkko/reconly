@@ -18,6 +18,7 @@ pub struct Config {
     pub legacy_clerk_org_id: Option<String>,
     pub api_docs_enabled: bool,
     pub maintenance_mode: bool,
+    pub auth_test_mode: bool,
     pub ops_admin_token: Option<String>,
     pub ops_previous_token: Option<String>,
     pub webhook_payload_key: Option<String>,
@@ -59,6 +60,7 @@ impl Config {
         let legacy_clerk_org_id = optional_env("LEGACY_CLERK_ORG_ID");
         let api_docs_enabled = optional_parsed("API_DOCS_ENABLED", false)?;
         let maintenance_mode = optional_parsed("MAINTENANCE_MODE", false)?;
+        let auth_test_mode = optional_parsed("AUTH_TEST_MODE", false)?;
         let ops_admin_token = optional_env("OPS_ADMIN_TOKEN");
         let ops_previous_token = optional_env("OPS_ADMIN_TOKEN_PREVIOUS");
         let webhook_payload_key = optional_env("WEBHOOK_PAYLOAD_ENCRYPTION_KEY");
@@ -78,6 +80,7 @@ impl Config {
             legacy_clerk_org_id,
             api_docs_enabled,
             maintenance_mode,
+            auth_test_mode,
             ops_admin_token,
             ops_previous_token,
             webhook_payload_key,

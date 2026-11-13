@@ -25,7 +25,12 @@ docker compose exec -T db pg_restore \
   --no-owner \
   --no-privileges < "$dump_file"
 
-tables=(import_batches invoices payments reconciliations reconciliation_results)
+tables=(
+  organizations organization_memberships users audit_logs
+  import_batches invoices payments reconciliations reconciliation_results
+  exceptions exception_notes exception_history import_templates
+  clerk_webhook_events membership_reconciliation_runs
+)
 for table in "${tables[@]}"; do
   source_count="$(docker compose exec -T db psql -U reconly -d reconly -tAc "SELECT count(*) FROM $table")"
   restored_count="$(docker compose exec -T db psql -U reconly -d "$restore_db" -tAc "SELECT count(*) FROM $table")"

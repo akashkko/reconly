@@ -1,3 +1,7 @@
+use aes_gcm::{
+    aead::{Aead, KeyInit, OsRng},
+    Aes256Gcm, Nonce,
+};
 use axum::{
     body::Bytes,
     extract::State,
@@ -6,6 +10,7 @@ use axum::{
 };
 use base64::Engine;
 use hmac::{Hmac, Mac};
+use rand::RngCore;
 use serde_json::{json, Value};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -18,6 +23,14 @@ use crate::{
 };
 
 type HmacSha256 = Hmac<Sha256>;
+type StoredIds = (Option<String>, Option<String>);
+type StoredObjectIds = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+type FallbackPayload = (Option<Vec<u8>>, Option<chrono::DateTime<chrono::Utc>>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EventOutcome {
@@ -46,12 +59,18 @@ pub async fn clerk(
         .ok_or_else(|| AppError::InvalidRequest("svix-id is missing.".to_string()))?;
     let data = event.get("data").cloned().unwrap_or(Value::Null);
     let metadata = event_metadata(event_type, &data);
+    let fallback = invitation_fallback(event_type, &data)
+        .map(|payload| encrypt_payload(&state, &payload))
+        .transpose()?
+        .flatten();
 
     let inserted = sqlx::query(
         "INSERT INTO clerk_webhook_events
          (svix_id, event_type, state, clerk_org_id, clerk_user_id,
-          clerk_membership_id, clerk_invitation_id)
-         VALUES ($1, $2, 'PENDING', $3, $4, $5, $6)
+          clerk_membership_id, clerk_invitation_id, payload_ciphertext,
+          payload_format_version, payload_expires_at)
+         VALUES ($1, $2, 'PENDING', $3, $4, $5, $6, $7, $8,
+                 CASE WHEN $7::bytea IS NULL THEN NULL ELSE now() + interval '30 days' END)
          ON CONFLICT (svix_id) DO NOTHING",
     )
     .bind(&event_id)
@@ -60,6 +79,8 @@ pub async fn clerk(
     .bind(&metadata.clerk_user_id)
     .bind(&metadata.clerk_membership_id)
     .bind(&metadata.clerk_invitation_id)
+    .bind(fallback.as_deref())
+    .bind(fallback.as_ref().map(|_| 1i32))
     .execute(&state.pool)
     .await?;
 
@@ -209,12 +230,16 @@ async fn apply_event(
         "organizationInvitation.created"
         | "organizationInvitation.revoked"
         | "organizationInvitation.accepted" => {
-            let org_id = payload
-                .and_then(|value| {
-                    string_at(value, &["organization_id"])
-                        .or_else(|| string_at(value, &["organization", "id"]))
-                })
-                .or_else(|| None);
+            let fallback = if payload.is_none() {
+                decrypt_fallback(state, event_id).await?
+            } else {
+                None
+            };
+            let event_data = payload.or(fallback.as_ref());
+            let org_id = event_data.and_then(|value| {
+                string_at(value, &["organization_id"])
+                    .or_else(|| string_at(value, &["organization", "id"]))
+            });
             if let Some(org_id) = org_id {
                 if let Some(local_org) = local_org_id(state, &org_id).await? {
                     audit::record(
@@ -225,7 +250,7 @@ async fn apply_event(
                             actor_role: Some("SYSTEM"),
                             action: "clerk_invitation.synchronized",
                             target_type: Some("invitation"),
-                            target_id: payload
+                            target_id: event_data
                                 .and_then(|value| string_at(value, &["id"]))
                                 .as_deref(),
                             metadata: json!({ "event_type": event_type }),
@@ -247,10 +272,23 @@ async fn apply_user(
     event_type: &str,
     payload: Option<&Value>,
 ) -> Result<EventOutcome, AppError> {
+    let stored = stored_event_ids(state, event_id).await?;
     let Some(data) = payload else {
-        return Ok(EventOutcome::Processed);
+        if event_type == "user.deleted" {
+            if let Some(clerk_user_id) = stored.1 {
+                sqlx::query(
+                    "UPDATE users SET status = 'deleted', updated_at = now()
+                     WHERE clerk_user_id = $1",
+                )
+                .bind(&clerk_user_id)
+                .execute(&state.pool)
+                .await?;
+                return Ok(EventOutcome::Processed);
+            }
+        }
+        return Ok(EventOutcome::AwaitingDependency);
     };
-    let Some(clerk_user_id) = string_at(data, &["id"]) else {
+    let Some(clerk_user_id) = string_at(data, &["id"]).or(stored.1) else {
         return Ok(EventOutcome::AwaitingDependency);
     };
     if event_type == "user.deleted" {
@@ -309,14 +347,27 @@ async fn apply_user(
 
 async fn apply_organization(
     state: &AppState,
-    _event_id: &str,
+    event_id: &str,
     event_type: &str,
     payload: Option<&Value>,
 ) -> Result<EventOutcome, AppError> {
+    let stored = stored_event_ids(state, event_id).await?;
     let Some(data) = payload else {
-        return Ok(EventOutcome::Processed);
+        if event_type == "organization.deleted" {
+            if let Some(clerk_org_id) = stored.0 {
+                sqlx::query(
+                    "UPDATE organizations SET status = 'deleted', updated_at = now()
+                     WHERE clerk_org_id = $1",
+                )
+                .bind(&clerk_org_id)
+                .execute(&state.pool)
+                .await?;
+                return Ok(EventOutcome::Processed);
+            }
+        }
+        return Ok(EventOutcome::AwaitingDependency);
     };
-    let Some(clerk_org_id) = string_at(data, &["id"]) else {
+    let Some(clerk_org_id) = string_at(data, &["id"]).or(stored.0) else {
         return Ok(EventOutcome::AwaitingDependency);
     };
     if event_type == "organization.deleted" {
@@ -351,16 +402,38 @@ async fn apply_membership(
     event_type: &str,
     payload: Option<&Value>,
 ) -> Result<EventOutcome, AppError> {
+    let stored = stored_event_ids(state, event_id).await?;
     let Some(data) = payload else {
-        return Ok(EventOutcome::Processed);
+        if event_type == "organizationMembership.deleted" {
+            if let (Some(clerk_org_id), Some(clerk_user_id)) = (stored.0, stored.1) {
+                if let (Some(organization_id), Some(user_id)) = (
+                    local_org_id_including_deleted(state, &clerk_org_id).await?,
+                    local_user_id(state, &clerk_user_id).await?,
+                ) {
+                    sqlx::query(
+                        "UPDATE organization_memberships
+                         SET status = 'revoked', revoked_at = now(), updated_at = now()
+                         WHERE organization_id = $1 AND user_id = $2",
+                    )
+                    .bind(organization_id)
+                    .bind(user_id)
+                    .execute(&state.pool)
+                    .await?;
+                }
+                return Ok(EventOutcome::Processed);
+            }
+        }
+        return Ok(EventOutcome::AwaitingDependency);
     };
-    let Some(clerk_org_id) =
-        string_at(data, &["organization", "id"]).or_else(|| string_at(data, &["organization_id"]))
+    let Some(clerk_org_id) = string_at(data, &["organization", "id"])
+        .or_else(|| string_at(data, &["organization_id"]))
+        .or(stored.0)
     else {
         return Ok(EventOutcome::AwaitingDependency);
     };
-    let Some(clerk_user_id) =
-        string_at(data, &["public_user_data", "user_id"]).or_else(|| string_at(data, &["user_id"]))
+    let Some(clerk_user_id) = string_at(data, &["public_user_data", "user_id"])
+        .or_else(|| string_at(data, &["user_id"]))
+        .or(stored.1)
     else {
         return Ok(EventOutcome::AwaitingDependency);
     };
@@ -435,6 +508,31 @@ async fn audit_membership(
     )
     .await?;
     Ok(())
+}
+
+async fn stored_event_ids(
+    state: &AppState,
+    event_id: &str,
+) -> Result<(Option<String>, Option<String>), AppError> {
+    let row: Option<StoredIds> = sqlx::query_as(
+        "SELECT clerk_org_id, clerk_user_id FROM clerk_webhook_events WHERE svix_id = $1",
+    )
+    .bind(event_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(row.unwrap_or((None, None)))
+}
+
+async fn local_org_id_including_deleted(
+    state: &AppState,
+    clerk_org_id: &str,
+) -> Result<Option<Uuid>, AppError> {
+    Ok(
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM organizations WHERE clerk_org_id = $1")
+            .bind(clerk_org_id)
+            .fetch_optional(&state.pool)
+            .await?,
+    )
 }
 
 async fn local_org_id(state: &AppState, clerk_org_id: &str) -> Result<Option<Uuid>, AppError> {
@@ -524,12 +622,7 @@ async fn resolve_current_payload(
     event_id: &str,
     event_type: &str,
 ) -> Result<Option<Value>, AppError> {
-    let row: Option<(
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    )> = sqlx::query_as(
+    let row: Option<StoredObjectIds> = sqlx::query_as(
         "SELECT clerk_org_id, clerk_user_id, clerk_membership_id, clerk_invitation_id
              FROM clerk_webhook_events WHERE svix_id = $1",
     )
@@ -611,7 +704,7 @@ fn verify_svix_signature(secret: &str, headers: &HeaderMap, body: &[u8]) -> Resu
     let key = base64::engine::general_purpose::STANDARD
         .decode(key)
         .map_err(|_| AppError::Internal("Invalid webhook signing secret.".to_string()))?;
-    let mut mac = HmacSha256::new_from_slice(&key)
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(&key)
         .map_err(|_| AppError::Internal("Invalid webhook signing key.".to_string()))?;
     mac.update(svix_id.as_bytes());
     mac.update(b".");
@@ -665,6 +758,63 @@ pub async fn retry_due_events(state: &AppState) {
     for (event_id, event_type) in events {
         let _ = process_event(state, &event_id, &event_type, None).await;
     }
+}
+
+fn invitation_fallback(event_type: &str, data: &Value) -> Option<Value> {
+    if !event_type.starts_with("organizationInvitation.") {
+        return None;
+    }
+    Some(json!({
+        "id": string_at(data, &["id"]),
+        "organization_id": string_at(data, &["organization_id"])
+            .or_else(|| string_at(data, &["organization", "id"])),
+        "role": string_at(data, &["role"]),
+        "status": string_at(data, &["status"]),
+    }))
+}
+
+fn encrypt_payload(state: &AppState, payload: &Value) -> Result<Option<Vec<u8>>, AppError> {
+    let Some(key) = state.auth.payload_key else {
+        return Ok(None);
+    };
+    let cipher = Aes256Gcm::new_from_slice(&key)
+        .map_err(|_| AppError::Internal("Invalid webhook encryption key.".to_string()))?;
+    let mut nonce_bytes = [0u8; 12];
+    OsRng.fill_bytes(&mut nonce_bytes);
+    let plaintext = serde_json::to_vec(payload)?;
+    let encrypted = cipher
+        .encrypt(Nonce::from_slice(&nonce_bytes), plaintext.as_slice())
+        .map_err(|_| AppError::Internal("Webhook payload encryption failed.".to_string()))?;
+    let mut result = nonce_bytes.to_vec();
+    result.extend(encrypted);
+    Ok(Some(result))
+}
+
+async fn decrypt_fallback(state: &AppState, event_id: &str) -> Result<Option<Value>, AppError> {
+    let Some(key) = state.auth.payload_key else {
+        return Ok(None);
+    };
+    let row: Option<FallbackPayload> = sqlx::query_as(
+        "SELECT payload_ciphertext, payload_expires_at
+         FROM clerk_webhook_events WHERE svix_id = $1",
+    )
+    .bind(event_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((Some(ciphertext), expires_at)) = row else {
+        return Ok(None);
+    };
+    if expires_at.is_some_and(|expires_at| expires_at < chrono::Utc::now()) || ciphertext.len() < 12
+    {
+        return Ok(None);
+    }
+    let cipher = Aes256Gcm::new_from_slice(&key)
+        .map_err(|_| AppError::Internal("Invalid webhook encryption key.".to_string()))?;
+    let (nonce, encrypted) = ciphertext.split_at(12);
+    let plaintext = cipher
+        .decrypt(Nonce::from_slice(nonce), encrypted)
+        .map_err(|_| AppError::Internal("Webhook payload decryption failed.".to_string()))?;
+    Ok(Some(serde_json::from_slice(&plaintext)?))
 }
 
 const LEGACY_AUDIT_ORG: Uuid = Uuid::from_u128(1);

@@ -7,7 +7,7 @@ COPY crates ./crates
 COPY apps/api ./apps/api
 COPY migrations ./migrations
 
-RUN cargo build --release --bin reconly-api
+RUN cargo build --release --bin reconly-api --bin reconly-migrate
 
 FROM debian:bookworm-slim AS runtime
 
@@ -17,6 +17,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --create-home reconly
 
 COPY --from=builder /app/target/release/reconly-api /usr/local/bin/reconly-api
+COPY --from=builder /app/target/release/reconly-migrate /usr/local/bin/reconly-migrate
 
 USER reconly
 EXPOSE 8080

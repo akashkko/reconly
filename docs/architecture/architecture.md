@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-13 |
 | Related | [System context](system-context.md) · [Data flow](data-flow.md) · [Database design](database-design.md) · [API contract](api-contract.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
 > **Implementation status.** The reconciliation engine in
@@ -12,15 +12,17 @@
 > describes the target architecture those components implement; it does not
 > claim they are already merged.
 >
-> **Phase 4 planned:** managed authentication and organization multi-tenancy are
-> specified in the local Phase 4 planning document and
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The current
-> implementation remains single-tenant until that work is approved and merged.
+> **Phase 4 implemented:** managed authentication and organization multi-tenancy
+> are implemented on `feature/phase-4-auth-multitenancy` per
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
+> database migration has not been executed and remains a separately approved
+> maintenance operation.
 
 ## 1. Purpose and scope
 
-Reconly is a single-tenant, single-user web application that reconciles supplier
-invoice CSVs against payment CSVs. The architecture is deliberately small:
+Reconly is an authenticated, organization-scoped web application that reconciles
+supplier invoice CSVs against payment CSVs. The architecture is deliberately
+small:
 
 - one React single-page application,
 - one Axum HTTP service,
@@ -237,16 +239,17 @@ CSV bytes
 
 | Boundary | Controls |
 | --- | --- |
-| Browser → API | Untrusted input; content-type and size checks; schema validation; CORS allow-list; no auth in MVP |
+| Browser → API | Clerk JWT verification; organization membership check; fixed role permissions; input/content-type/size checks; schema validation; CORS allow-list |
 | API → core | Trusted in-process call with validated typed data; core returns typed results, never SQL or HTML |
 | API → database | Parameterised SQLx queries; least-privilege runtime credentials; no dynamic SQL from user input |
 | API → logs | No supplier names, references, amounts or file contents; no stack traces to clients |
 | Export → spreadsheet | Formula prefixes escaped with `'` in every cell |
 | Repository → runtime | No secrets committed; configuration via environment variables |
-| Operator → deployment | Documented single-user limitation; public multi-tenant exposure prohibited |
+| Operator → deployment | Clerk-authenticated operator access; tenant-scoped roles and audit trail |
 
-The MVP has **no authentication or multi-tenancy**. It must not be presented as
-a public multi-tenant service. See
+The API requires a verified Clerk session and an active local organization
+membership for every business route. Tenant isolation is enforced by
+organization predicates and composite foreign keys. See
 [deployment-guide.md](../deployment/deployment-guide.md).
 
 ## 10. Deployment architecture
@@ -320,7 +323,8 @@ optimisation changes matching semantics. Analytics queries use the
 ## 12. Constraints and non-goals
 
 - No microservices, Kubernetes, queues or distributed processing.
-- No authentication, roles or multi-tenancy in the MVP.
+- No dynamic custom roles; the five fixed Phase 4 roles are the initial model.
+- No PostgreSQL row-level security in initial Phase 4.
 - No bank APIs, OCR, accounting/ERP integrations, payment execution or LLM
   features.
 - No FX conversion; currencies must match exactly.

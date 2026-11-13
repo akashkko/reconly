@@ -8,6 +8,17 @@ use serde_json::{json, Value};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+type AuditRow = (
+    Uuid,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Value,
+    chrono::DateTime<chrono::Utc>,
+);
+
 use crate::{
     audit::{self, AuditEvent},
     auth::{
@@ -128,6 +139,23 @@ pub async fn me(
     } else {
         None
     };
+
+    if let (Some(session_id), Some(org)) = (user.session_id.as_deref(), organization.as_ref()) {
+        let _ = audit::record(
+            &state.pool,
+            &AuditEvent {
+                organization_id: org.id,
+                actor_clerk_user_id: Some(&user.clerk_user_id),
+                actor_role: org.role.as_deref(),
+                action: "user.session_started",
+                target_type: Some("session"),
+                target_id: Some(session_id),
+                metadata: json!({}),
+                event_key: Some(format!("session:{session_id}")),
+            },
+        )
+        .await;
+    }
 
     Ok(Json(MeResponse {
         user: MeUser {
@@ -543,6 +571,24 @@ pub async fn update_member_role(
                 .to_string(),
         ));
     }
+    let current: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM organization_memberships
+         WHERE id = $1 AND organization_id = $2 AND status = 'active'",
+    )
+    .bind(membership_id)
+    .bind(org.organization_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    match current.as_deref() {
+        Some("OWNER") => {
+            return Err(AppError::Forbidden {
+                code: "owner_transfer_required",
+                message: "Use ownership transfer before changing the owner.".to_string(),
+            })
+        }
+        Some(_) => {}
+        None => return Err(AppError::NotFound("Member was not found.".to_string())),
+    }
     let result = sqlx::query(
         "UPDATE organization_memberships
          SET role = $3, updated_at = now()
@@ -664,16 +710,7 @@ pub async fn list_audit(
     org: OrgContext,
 ) -> Result<Json<Value>, AppError> {
     org.require("audit.read")?;
-    let rows: Vec<(
-        Uuid,
-        Option<String>,
-        Option<String>,
-        String,
-        Option<String>,
-        Option<String>,
-        Value,
-        chrono::DateTime<chrono::Utc>,
-    )> = sqlx::query_as(
+    let rows: Vec<AuditRow> = sqlx::query_as(
         "SELECT id, actor_clerk_user_id, actor_role, action, target_type, target_id,
                 metadata, created_at
          FROM audit_logs

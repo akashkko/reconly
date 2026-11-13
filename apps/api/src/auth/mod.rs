@@ -59,7 +59,7 @@ impl OpsTokens {
 
 fn hash_token(token: &str) -> Option<[u8; 32]> {
     let trimmed = token.trim();
-    if trimmed.len() < 16 {
+    if trimmed.len() < 32 {
         return None;
     }
     Some(Sha256::digest(trimmed.as_bytes()).into())
@@ -108,6 +108,9 @@ fn new_ops_rate() -> Arc<Mutex<HashMap<String, (Instant, u32)>>> {
 
 impl AuthState {
     pub fn from_config(config: &Config) -> Result<Self, AuthConfigError> {
+        if config.auth_test_mode {
+            return Ok(Self::test());
+        }
         let mode = match (&config.clerk_issuer, &config.clerk_secret_key) {
             (Some(issuer), Some(secret_key)) => {
                 let jwks_url = config.clerk_jwks_url.clone().unwrap_or_else(|| {
@@ -163,7 +166,10 @@ impl AuthState {
             mode: AuthMode::Test,
             verifier: None,
             clerk: None,
-            ops: OpsTokens::from_env(Some("test-ops-token".to_string()), None),
+            ops: OpsTokens::from_env(
+                Some("test-ops-token-32-characters-123456".to_string()),
+                None,
+            ),
             payload_key: None,
             docs_enabled: false,
             maintenance: false,

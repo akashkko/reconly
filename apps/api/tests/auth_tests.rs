@@ -93,3 +93,32 @@ async fn business_lists_are_scoped_to_the_active_organization(pool: PgPool) {
     assert_eq!(second_status, StatusCode::OK);
     assert_eq!(second_body["total"], 0);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ops_endpoint_is_hidden_when_no_token_is_configured(pool: PgPool) {
+    let mut auth = AuthState::test();
+    auth.ops = reconly_api::auth::OpsTokens::from_env(None, None);
+    let (status, _) = get(pool, auth, "/api/v1/ops/webhooks").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ops_endpoint_requires_the_shared_token(pool: PgPool) {
+    let (status, _) = get(pool.clone(), AuthState::test(), "/api/v1/ops/webhooks").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let response = app(state(pool, AuthState::test()))
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/ops/webhooks")
+                .header(
+                    header::AUTHORIZATION,
+                    "Bearer test-ops-token-32-characters-123456",
+                )
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+}

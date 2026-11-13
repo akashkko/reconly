@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-13 |
 | Schema | [`migrations/0001_initial.sql`](../../migrations/0001_initial.sql) |
 | Engine | PostgreSQL 16 |
 | Related | [Architecture](architecture.md) · [API contract](api-contract.md) · [Data flow](data-flow.md) |
 
-> **Phase 4 planned:** this document describes the current single-tenant schema.
-> Authentication and organization ownership are planned in
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md); they are not
-> implemented in the migrations yet.
+> **Phase 4 implemented:** migration 0004 adds Clerk identity, organization
+> ownership, organization scoping, audit and webhook tables. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
+> migration has not been executed.
 
 ## 1. Design goals
 
@@ -208,8 +208,8 @@ Constraints: `UNIQUE (reconciliation_id, result_order)`.
   rejects the delete if a reconciliation references the batch. This protects
   audit history.
 - Deleting a reconciliation cascades to its results.
-- There are no user, organisation or review-action tables in the MVP; the
-  workspace is single-user by design.
+- Phase 4 adds users, organizations, memberships, audit logs and Clerk webhook
+  state; financial rows are organization-scoped.
 
 ## 6. JSONB rationale
 
@@ -303,7 +303,8 @@ exception tables.
 ## 8. Migration approach
 
 - Migrations live in `migrations/` and are append-only.
-- The API embeds migrations with `sqlx::migrate!` and applies them at startup.
+- The API does not apply migrations at startup. A separate `reconly-migrate`
+  command runs embedded SQLx migrations during an approved maintenance window.
 - API integration tests use `sqlx::test`, which creates a fresh database and
   applies the same migrations before each test.
 - Never edit an applied migration; add a new sequential file and document the
