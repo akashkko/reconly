@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { DemoNotice } from '@/components/layout/DemoNotice';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
 import { useLanguage } from '@/lib/i18n';
@@ -39,8 +38,6 @@ export function LegalShell() {
           </div>
         </div>
       </header>
-
-      <DemoNotice />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
         <Outlet />

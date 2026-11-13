@@ -13,7 +13,6 @@ import {
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
-import { DemoNotice } from '@/components/layout/DemoNotice';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { PairedMark } from '@/components/PairedMark';
 import { Button } from '@/components/ui/button';
@@ -160,8 +159,6 @@ export function AppShell() {
             <ThemeToggle />
           </div>
         </header>
-
-        <DemoNotice />
 
         <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
           <Outlet />
