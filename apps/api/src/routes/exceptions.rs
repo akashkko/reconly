@@ -13,6 +13,7 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
 use crate::auth::context::OrgContext;
 use crate::dto::{money, InvoiceDto, MatchCriteriaDto, PaymentDto};
 use crate::error::AppError;
@@ -363,9 +364,14 @@ pub async fn update_exception_status(
     Path(id): Path<Uuid>,
     Json(request): Json<UpdateExceptionStatusRequest>,
 ) -> Result<Json<ExceptionDetail>, AppError> {
-    org.require("exceptions.investigate")?;
     let target = parse_exception_status(Some(&request.status))?
         .ok_or_else(|| AppError::InvalidRequest("status is required.".to_string()))?;
+    let required_permission = match target.as_str() {
+        "resolved" => "exceptions.resolve",
+        "escalated" => "exceptions.escalate",
+        _ => "exceptions.investigate",
+    };
+    org.require(required_permission)?;
     let note = clean_optional(request.note, NOTE_LIMIT, "note")?;
     let resolution = clean_optional(request.resolution, RESOLUTION_LIMIT, "resolution")?;
 
@@ -423,6 +429,31 @@ pub async fn update_exception_status(
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    let action = match target.as_str() {
+        "resolved" => "exception.resolved",
+        "escalated" => "exception.escalated",
+        _ => "exception.status_changed",
+    };
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action,
+            target_type: Some("exception"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({
+                "from_status": current_status,
+                "to_status": target,
+            }),
+            event_key: Some(format!(
+                "exception:{id}:{current_status}:{target}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
+        },
+    )
+    .await?;
 
     Ok(Json(load_exception(&state, org.organization_id, id).await?))
 }
@@ -476,6 +507,20 @@ pub async fn add_exception_note(
         .bind(org.organization_id)
         .execute(&state.pool)
         .await?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "exception.note_added",
+            target_type: Some("exception"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({ "note_id": note_id }),
+            event_key: Some(format!("exception-note:{note_id}")),
+        },
+    )
+    .await?;
 
     Ok((
         axum::http::StatusCode::CREATED,

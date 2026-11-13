@@ -17,6 +17,7 @@ use sqlx::types::Json as SqlJson;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
 use crate::auth::context::OrgContext;
 use crate::db::ImportBatchRow;
 use crate::dto::ImportResponse;
@@ -205,6 +206,7 @@ pub async fn create_import(
                 &parsed.records,
             )
             .await?;
+            audit_import(&state, &org, &row).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
         ImportKind::Payment => {
@@ -219,9 +221,36 @@ pub async fn create_import(
                 &parsed.records,
             )
             .await?;
+            audit_import(&state, &org, &row).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
     }
+}
+
+async fn audit_import(
+    state: &AppState,
+    org: &OrgContext,
+    row: &ImportBatchRow,
+) -> Result<(), AppError> {
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "import.created",
+            target_type: Some("import_batch"),
+            target_id: Some(&row.id.to_string()),
+            metadata: serde_json::json!({
+                "kind": row.kind,
+                "filename": row.original_filename,
+                "row_count": row.row_count
+            }),
+            event_key: Some(format!("import:{}", row.id)),
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn hex_hash(bytes: &[u8]) -> String {

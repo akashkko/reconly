@@ -15,6 +15,9 @@ export const ALL_PERMISSIONS = [
   'reconciliations.create',
   'exceptions.read',
   'exceptions.investigate',
+  'exceptions.resolve',
+  'exceptions.escalate',
+  'reports.read',
   'analytics.read',
   'reports.export',
 ] as const;
@@ -24,7 +27,19 @@ export type Permission = (typeof ALL_PERMISSIONS)[number];
 const FINANCE_PERMISSIONS: Permission[] = [
   'organization.read',
   'members.read',
-  'audit.read',
+  'imports.read',
+  'reconciliations.read',
+  'exceptions.read',
+  'exceptions.investigate',
+  'exceptions.resolve',
+  'exceptions.escalate',
+  'reports.read',
+  'analytics.read',
+  'reports.export',
+];
+
+const EXECUTIVE_PERMISSIONS: Permission[] = [
+  'organization.read',
   'imports.read',
   'imports.create',
   'templates.manage',
@@ -32,27 +47,16 @@ const FINANCE_PERMISSIONS: Permission[] = [
   'reconciliations.create',
   'exceptions.read',
   'exceptions.investigate',
+  'reports.read',
   'analytics.read',
-  'reports.export',
-];
-
-const EXECUTIVE_PERMISSIONS: Permission[] = [
-  'organization.read',
-  'members.read',
-  'audit.read',
-  'imports.read',
-  'reconciliations.read',
-  'exceptions.read',
-  'analytics.read',
-  'reports.export',
 ];
 
 const VIEWER_PERMISSIONS: Permission[] = [
   'organization.read',
-  'members.read',
   'imports.read',
   'reconciliations.read',
   'exceptions.read',
+  'reports.read',
   'analytics.read',
 ];
 

@@ -130,9 +130,10 @@ impl FromRequestParts<AppState> for OrgContext {
         }
 
         let membership: Option<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, role
-             FROM organization_memberships
-             WHERE organization_id = $1 AND user_id = $2 AND status = 'active'",
+            "SELECT m.id, m.role
+             FROM organization_memberships m
+             JOIN users u ON u.id = m.user_id AND u.status = 'active'
+             WHERE m.organization_id = $1 AND m.user_id = $2 AND m.status = 'active'",
         )
         .bind(organization_id)
         .bind(user.user_id)

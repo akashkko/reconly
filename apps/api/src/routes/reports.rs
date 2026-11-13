@@ -16,6 +16,7 @@ use serde::Deserialize;
 use utoipa::IntoParams;
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
 use crate::auth::context::OrgContext;
 use crate::dto::{money, ResultDto};
 use crate::error::AppError;
@@ -221,6 +222,23 @@ pub async fn generate_report(
         date_from: query.date_from,
         date_to: query.date_to,
     };
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "report.exported",
+            target_type: Some("reconciliation"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({ "format": query.format }),
+            event_key: Some(format!(
+                "report-export:{id}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
+        },
+    )
+    .await?;
     let data = build_report_data(&detail, criteria, source_files);
     let bytes = match format {
         ReportFormat::Csv => render_csv(&data).into_bytes(),

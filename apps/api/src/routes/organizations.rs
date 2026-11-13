@@ -141,6 +141,19 @@ pub async fn me(
     };
 
     if let (Some(session_id), Some(org)) = (user.session_id.as_deref(), organization.as_ref()) {
+        if org.role.is_none() {
+            return Ok(Json(MeResponse {
+                user: MeUser {
+                    id: me.0,
+                    clerk_user_id: me.1,
+                    email: me.2,
+                    first_name: me.3,
+                    last_name: me.4,
+                    image_url: me.5,
+                },
+                organization,
+            }));
+        }
         let _ = audit::record(
             &state.pool,
             &AuditEvent {
@@ -182,6 +195,13 @@ pub async fn provision_owner(
     user: AuthUser,
     Path(clerk_org_id): Path<String>,
 ) -> Result<Json<MeResponse>, AppError> {
+    validate_clerk_id(&clerk_org_id, "org_")?;
+    if user.clerk_org_id.as_deref() != Some(clerk_org_id.as_str()) {
+        return Err(AppError::Forbidden {
+            code: "organization_mismatch",
+            message: "The selected Clerk organization does not match the request.".to_string(),
+        });
+    }
     let clerk = state
         .auth
         .clerk
@@ -211,16 +231,23 @@ pub async fn provision_owner(
         .to_string();
 
     let mut tx = state.pool.begin().await?;
-    let existing: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, status, clerk_org_id FROM organizations
-         WHERE clerk_org_id = $1 OR ($2::text IS NOT NULL AND id = $3)
-         FOR UPDATE",
-    )
-    .bind(&clerk_org_id)
-    .bind(state.auth.legacy_clerk_org_id.as_deref())
-    .bind(LEGACY_ORGANIZATION_ID)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let legacy_match = state.auth.legacy_clerk_org_id.as_deref() == Some(clerk_org_id.as_str());
+    let existing: Option<(Uuid, String, Option<String>)> = if legacy_match {
+        sqlx::query_as(
+            "SELECT id, status, clerk_org_id FROM organizations WHERE id = $1 FOR UPDATE",
+        )
+        .bind(LEGACY_ORGANIZATION_ID)
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        sqlx::query_as(
+            "SELECT id, status, clerk_org_id FROM organizations
+             WHERE clerk_org_id = $1 FOR UPDATE",
+        )
+        .bind(&clerk_org_id)
+        .fetch_optional(&mut *tx)
+        .await?
+    };
 
     let organization_id = if let Some((id, status, existing_clerk_id)) = existing {
         if status == "active" && existing_clerk_id.as_deref() == Some(clerk_org_id.as_str()) {
@@ -449,6 +476,7 @@ pub async fn revoke_invitation(
     Path(invitation_id): Path<String>,
 ) -> Result<StatusCode, AppError> {
     org.require("members.invite")?;
+    validate_clerk_id(&invitation_id, "")?;
     let clerk = state
         .auth
         .clerk
@@ -612,7 +640,10 @@ pub async fn update_member_role(
             target_type: Some("membership"),
             target_id: Some(&membership_id.to_string()),
             metadata: json!({ "role": role }),
-            event_key: Some(format!("member-role:{membership_id}:{role}")),
+            event_key: Some(format!(
+                "member-role:{membership_id}:{role}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
         },
     )
     .await?;
@@ -689,8 +720,9 @@ pub async fn transfer_ownership(
             target_id: Some(&target_id.to_string()),
             metadata: json!({ "previous_membership_id": org.membership_id }),
             event_key: Some(format!(
-                "owner-transfer:{}:{target_id}",
-                org.organization_id
+                "owner-transfer:{}:{target_id}:{}",
+                org.organization_id,
+                chrono::Utc::now().timestamp_millis()
             )),
         },
     )
@@ -734,6 +766,22 @@ pub async fn list_audit(
             "created_at": row.7,
         }))
         .collect::<Vec<_>>())))
+}
+
+fn validate_clerk_id(value: &str, prefix: &str) -> Result<(), AppError> {
+    let valid = !value.is_empty()
+        && value.len() <= 128
+        && value.starts_with(prefix)
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        });
+    if valid {
+        Ok(())
+    } else {
+        Err(AppError::InvalidRequest(
+            "Invalid Clerk identifier.".to_string(),
+        ))
+    }
 }
 
 fn map_clerk_error(error: ClerkApiError) -> AppError {

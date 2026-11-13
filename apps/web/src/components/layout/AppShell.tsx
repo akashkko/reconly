@@ -49,6 +49,11 @@ function isNavigationActive(pathname: string, target: string): boolean {
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const { t } = useLanguage();
+  const auth = useAppAuth();
+  const permissions = auth.me?.organization?.permissions ?? [];
+  const navigation = NAVIGATION.filter(
+    (item) => item.to !== '/settings/members' || permissions.includes('members.read'),
+  );
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -62,7 +67,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Primary" className="mt-2 flex flex-col gap-0.5 px-3">
-        {NAVIGATION.map((item) => {
+        {navigation.map((item) => {
           const Icon = item.icon;
           const isActive = isNavigationActive(location.pathname, item.to);
           return (

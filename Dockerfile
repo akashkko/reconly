@@ -7,7 +7,12 @@ COPY crates ./crates
 COPY apps/api ./apps/api
 COPY migrations ./migrations
 
-RUN cargo build --release --bin reconly-api --bin reconly-migrate
+ARG CARGO_FEATURES=""
+RUN if [ -n "$CARGO_FEATURES" ]; then \
+      cargo build --release --features "$CARGO_FEATURES" --bin reconly-api --bin reconly-migrate; \
+    else \
+      cargo build --release --bin reconly-api --bin reconly-migrate; \
+    fi
 
 FROM debian:bookworm-slim AS runtime
 

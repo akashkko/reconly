@@ -131,8 +131,14 @@ and `cargo`, `npm`.
 docker compose up -d db
 export DATABASE_URL="postgres://reconly:reconly@localhost:5433/reconly"
 cargo run --bin reconly-migrate
-cargo run -p reconly-api
+# No Clerk locally: use the non-production test identity.
+export AUTH_TEST_MODE=true
+cargo run -p reconly-api --features auth-test-mode
 ```
+
+With a real Clerk application, omit `--features auth-test-mode` and configure
+`CLERK_ISSUER`, `CLERK_SECRET_KEY`, `CLERK_AUTHORIZED_PARTIES`, and
+`CLERK_WEBHOOK_SIGNING_SECRET`.
 
 ```bash
 npm --prefix apps/web install

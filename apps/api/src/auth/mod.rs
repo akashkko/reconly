@@ -108,7 +108,7 @@ fn new_ops_rate() -> Arc<Mutex<HashMap<String, (Instant, u32)>>> {
 
 impl AuthState {
     pub fn from_config(config: &Config) -> Result<Self, AuthConfigError> {
-        if config.auth_test_mode {
+        if cfg!(feature = "auth-test-mode") && config.auth_test_mode {
             return Ok(Self::test());
         }
         let mode = match (&config.clerk_issuer, &config.clerk_secret_key) {
@@ -241,6 +241,9 @@ pub fn permissions_for(role: &str) -> Vec<&'static str> {
         "reconciliations.create",
         "exceptions.read",
         "exceptions.investigate",
+        "exceptions.resolve",
+        "exceptions.escalate",
+        "reports.read",
         "analytics.read",
         "reports.export",
     ];
@@ -254,20 +257,18 @@ pub fn permissions_for(role: &str) -> Vec<&'static str> {
         "FINANCE_MANAGER" => vec![
             "organization.read",
             "members.read",
-            "audit.read",
             "imports.read",
-            "imports.create",
-            "templates.manage",
             "reconciliations.read",
-            "reconciliations.create",
             "exceptions.read",
             "exceptions.investigate",
+            "exceptions.resolve",
+            "exceptions.escalate",
+            "reports.read",
             "analytics.read",
             "reports.export",
         ],
         "FINANCE_EXECUTIVE" => vec![
             "organization.read",
-            "members.read",
             "imports.read",
             "imports.create",
             "templates.manage",
@@ -275,17 +276,41 @@ pub fn permissions_for(role: &str) -> Vec<&'static str> {
             "reconciliations.create",
             "exceptions.read",
             "exceptions.investigate",
+            "reports.read",
             "analytics.read",
-            "reports.export",
         ],
         "VIEWER" => vec![
             "organization.read",
-            "members.read",
             "imports.read",
             "reconciliations.read",
             "exceptions.read",
+            "reports.read",
             "analytics.read",
         ],
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::permissions_for;
+
+    #[test]
+    fn role_matrix_matches_the_phase_4_defaults() {
+        let manager = permissions_for("FINANCE_MANAGER");
+        assert!(!manager.contains(&"imports.create"));
+        assert!(!manager.contains(&"reconciliations.create"));
+        assert!(manager.contains(&"exceptions.resolve"));
+        assert!(manager.contains(&"reports.export"));
+
+        let executive = permissions_for("FINANCE_EXECUTIVE");
+        assert!(executive.contains(&"imports.create"));
+        assert!(!executive.contains(&"exceptions.resolve"));
+        assert!(!executive.contains(&"reports.export"));
+
+        let viewer = permissions_for("VIEWER");
+        assert!(!viewer.contains(&"members.read"));
+        assert!(!viewer.contains(&"reports.export"));
+        assert!(viewer.contains(&"reports.read"));
     }
 }

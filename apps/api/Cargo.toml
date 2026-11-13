@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+auth-test-mode = []
+
 [dependencies]
 aes-gcm = "0.10"
 axum.workspace = true

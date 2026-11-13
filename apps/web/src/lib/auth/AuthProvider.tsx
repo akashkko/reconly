@@ -16,6 +16,7 @@ export const CLERK_PUBLISHABLE_KEY = (
 ).trim();
 
 export const clerkConfigured = CLERK_PUBLISHABLE_KEY.length > 0;
+const authTestMode = import.meta.env.VITE_AUTH_TEST_MODE === 'true';
 
 const CLERK_APPEARANCE = {
   variables: {
@@ -157,8 +158,25 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
   return <AppAuthContext.Provider value={value}>{children}</AppAuthContext.Provider>;
 }
 
+function MissingClerkConfiguration() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-6">
+      <div className="w-full max-w-md rounded-lg border border-border bg-card p-6">
+        <h1 className="text-[22px] font-semibold tracking-tight">Authentication is not configured</h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+          This build is missing VITE_CLERK_PUBLISHABLE_KEY. Configure the Clerk publishable key
+          before deploying Reconly.
+        </p>
+      </div>
+    </main>
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   if (!clerkConfigured) {
+    if (import.meta.env.PROD && !authTestMode) {
+      return <MissingClerkConfiguration />;
+    }
     return <AppAuthContext.Provider value={defaultAuthValue}>{children}</AppAuthContext.Provider>;
   }
 

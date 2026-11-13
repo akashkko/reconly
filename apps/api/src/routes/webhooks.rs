@@ -154,12 +154,22 @@ async fn process_event(
         "UPDATE clerk_webhook_events
          SET state = 'PROCESSING', attempts = attempts + 1, processing_started_at = now()
          WHERE svix_id = $1
-           AND state IN ('PENDING', 'AWAITING_DEPENDENCY', 'FAILED')",
+           AND (state IN ('PENDING', 'AWAITING_DEPENDENCY', 'FAILED')
+                OR (state = 'PROCESSING'
+                    AND processing_started_at < now() - interval '10 minutes'))",
     )
     .bind(event_id)
     .execute(&state.pool)
     .await?;
     if claim.rows_affected() == 0 {
+        let state: Option<String> =
+            sqlx::query_scalar("SELECT state FROM clerk_webhook_events WHERE svix_id = $1")
+                .bind(event_id)
+                .fetch_optional(&state.pool)
+                .await?;
+        if state.as_deref() == Some("PROCESSING") {
+            return Ok(StatusCode::SERVICE_UNAVAILABLE);
+        }
         return Ok(StatusCode::OK);
     }
 
@@ -301,10 +311,25 @@ async fn apply_user(
         sqlx::query(
             "UPDATE organization_memberships
              SET status = 'revoked', revoked_at = now(), updated_at = now()
-             WHERE user_id = (SELECT id FROM users WHERE clerk_user_id = $1)",
+             WHERE user_id = (SELECT id FROM users WHERE clerk_user_id = $1)
+               AND role <> 'OWNER'",
         )
         .bind(&clerk_user_id)
         .execute(&state.pool)
+        .await?;
+        audit::record(
+            &state.pool,
+            &AuditEvent {
+                organization_id: LEGACY_AUDIT_ORG,
+                actor_clerk_user_id: None,
+                actor_role: Some("SYSTEM"),
+                action: "user.deleted",
+                target_type: Some("user"),
+                target_id: Some(&clerk_user_id),
+                metadata: json!({ "event_id": event_id }),
+                event_key: Some(format!("webhook:{event_id}:user-deleted")),
+            },
+        )
         .await?;
         return Ok(EventOutcome::Processed);
     }
@@ -468,7 +493,13 @@ async fn apply_membership(
         "INSERT INTO organization_memberships
          (organization_id, user_id, clerk_membership_id, role, status)
          VALUES ($1, $2, $3, 'VIEWER', 'active')
-         ON CONFLICT (organization_id, user_id) DO NOTHING",
+         ON CONFLICT (organization_id, user_id) DO UPDATE SET
+             clerk_membership_id = COALESCE(
+                 EXCLUDED.clerk_membership_id,
+                 organization_memberships.clerk_membership_id
+             ),
+             updated_at = now()
+         WHERE organization_memberships.status = 'active'",
     )
     .bind(organization_id)
     .bind(user_id)

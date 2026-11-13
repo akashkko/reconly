@@ -20,6 +20,7 @@ use sqlx::types::Json as SqlJson;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
 use crate::auth::context::OrgContext;
 use crate::db::{self, ReconciliationRow, ResultRow};
 use crate::dto::{
@@ -234,6 +235,20 @@ pub async fn create_reconciliation(
     }
 
     transaction.commit().await?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "reconciliation.created",
+            target_type: Some("reconciliation"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({ "period_label": period_label }),
+            event_key: Some(format!("reconciliation:{id}")),
+        },
+    )
+    .await?;
 
     let detail = load_detail(&state, org.organization_id, id)
         .await?
@@ -644,6 +659,23 @@ pub async fn export_reconciliation(
     let detail = load_detail(&state, org.organization_id, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Reconciliation '{id}' was not found.")))?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "reconciliation.csv_exported",
+            target_type: Some("reconciliation"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({}),
+            event_key: Some(format!(
+                "reconciliation-export:{id}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
+        },
+    )
+    .await?;
     let csv = build_export_csv(&detail)?;
 
     let mut response = csv.into_response();
