@@ -274,10 +274,14 @@ pub async fn provision_owner(
             .bind(id)
             .execute(&mut *tx)
             .await?;
-            sqlx::query("DELETE FROM organizations WHERE id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE organizations
+                 SET clerk_org_id = 'merged-' || id::text, status = 'deleted', updated_at = now()
+                 WHERE id = $1",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
             LEGACY_ORGANIZATION_ID
         } else {
             id
