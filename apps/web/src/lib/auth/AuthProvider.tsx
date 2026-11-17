@@ -83,6 +83,7 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
     setMeError(null);
 
     try {
+      await getToken({ skipCache: true });
       const next = await getMe();
       if (requestId.current === id) {
         setMe(next);
@@ -95,7 +96,7 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
         setMeLoading(false);
       }
     }
-  }, [isLoaded, isSignedIn, orgId]);
+  }, [getToken, isLoaded, isSignedIn, orgId]);
 
   useEffect(() => {
     void loadMe();
