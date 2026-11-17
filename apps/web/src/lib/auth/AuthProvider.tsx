@@ -40,6 +40,7 @@ function toAuthError(reason: unknown): ApiClientError {
 export function ClerkAuthBridge({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId, orgId, getToken } = useAuth();
   const { organization } = useOrganization();
+  const activeOrganizationId = organization?.id ?? orgId ?? null;
   const clerk = useClerk();
 
   const [me, setMe] = useState<MeResponse | null>(null);
@@ -53,10 +54,10 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
       return;
     }
     setAuthTokenGetter((options) =>
-      getToken({ ...options, organizationId: orgId ?? undefined }),
+      getToken({ ...options, organizationId: activeOrganizationId ?? undefined }),
     );
     return () => setAuthTokenGetter(null);
-  }, [getToken, isLoaded, orgId]);
+  }, [activeOrganizationId, getToken, isLoaded]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -85,9 +86,9 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
     setMeError(null);
 
     try {
-      if (orgId) {
+      if (activeOrganizationId) {
         try {
-          await clerk.setActive({ organization: orgId });
+          await clerk.setActive({ organization: activeOrganizationId });
         } catch {}
       }
       const next = await getMe();
@@ -102,7 +103,7 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
         setMeLoading(false);
       }
     }
-  }, [clerk, isLoaded, isSignedIn, orgId]);
+  }, [activeOrganizationId, clerk, isLoaded, isSignedIn]);
 
   useEffect(() => {
     void loadMe();
@@ -113,12 +114,12 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
       return;
     }
     const nextScope: SearchScope | null =
-      isSignedIn && userId ? { userId, orgId: orgId ?? null } : null;
+      isSignedIn && userId ? { userId, orgId: activeOrganizationId } : null;
     if (shouldClearSearchesForScopeChange(scopeRef.current, nextScope)) {
       clearRecentSearches();
     }
     scopeRef.current = nextScope;
-  }, [isLoaded, isSignedIn, orgId, userId]);
+  }, [activeOrganizationId, isLoaded, isSignedIn, userId]);
 
   const refreshMe = useCallback(async () => {
     await loadMe();
@@ -140,7 +141,7 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
       isLoaded,
       isSignedIn: Boolean(isSignedIn),
       userId: userId ?? null,
-      orgId: orgId ?? null,
+      orgId: activeOrganizationId,
       activeOrganization,
       sessionStatus: clerk.session?.status ?? null,
       me,
@@ -156,7 +157,7 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
       me,
       meError,
       meLoading,
-      orgId,
+      activeOrganizationId,
       refreshMe,
       userId,
     ],
