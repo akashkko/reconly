@@ -26,12 +26,12 @@ export function OrganizationOnboardingPage() {
     if (!orgId || auth.meLoading) {
       return;
     }
-    if (auth.me?.organization?.role && auth.me.organization.clerk_org_id === orgId) {
+    if (
+      auth.me?.organization?.role &&
+      auth.me.organization.status === 'active' &&
+      auth.me.organization.clerk_org_id === orgId
+    ) {
       navigate('/', { replace: true });
-      return;
-    }
-    if (auth.me?.organization && !auth.me.organization.role) {
-      setStatus('pending');
       return;
     }
 
@@ -53,7 +53,7 @@ export function OrganizationOnboardingPage() {
         if (!active) {
           return;
         }
-        if (me.organization?.role) {
+        if (me.organization?.role && me.organization.status === 'active') {
           await enterWorkspace();
         } else {
           setStatus('pending');
@@ -68,7 +68,7 @@ export function OrganizationOnboardingPage() {
             if (!active) {
               return;
             }
-            if (me.organization?.role) {
+            if (me.organization?.role && me.organization.status === 'active') {
               await enterWorkspace();
             } else {
               setStatus('pending');
