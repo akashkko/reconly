@@ -196,12 +196,6 @@ pub async fn provision_owner(
     Path(clerk_org_id): Path<String>,
 ) -> Result<Json<MeResponse>, AppError> {
     validate_clerk_id(&clerk_org_id, "org_")?;
-    if user.clerk_org_id.as_deref() != Some(clerk_org_id.as_str()) {
-        return Err(AppError::Forbidden {
-            code: "organization_mismatch",
-            message: "The selected Clerk organization does not match the request.".to_string(),
-        });
-    }
     let clerk = state
         .auth
         .clerk
@@ -232,24 +226,20 @@ pub async fn provision_owner(
 
     let mut tx = state.pool.begin().await?;
     let legacy_match = state.auth.legacy_clerk_org_id.as_deref() == Some(clerk_org_id.as_str());
-    let existing: Option<(Uuid, String, Option<String>)> = if legacy_match {
-        sqlx::query_as(
-            "SELECT id, status, clerk_org_id FROM organizations WHERE id = $1 FOR UPDATE",
-        )
-        .bind(LEGACY_ORGANIZATION_ID)
-        .fetch_optional(&mut *tx)
-        .await?
-    } else {
-        sqlx::query_as(
-            "SELECT id, status, clerk_org_id FROM organizations
-             WHERE clerk_org_id = $1 FOR UPDATE",
-        )
-        .bind(&clerk_org_id)
-        .fetch_optional(&mut *tx)
-        .await?
-    };
+    let existing_by_clerk: Option<(Uuid, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, status, clerk_org_id FROM organizations
+         WHERE clerk_org_id = $1 FOR UPDATE",
+    )
+    .bind(&clerk_org_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let legacy_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM organizations WHERE id = $1)")
+            .bind(LEGACY_ORGANIZATION_ID)
+            .fetch_one(&mut *tx)
+            .await?;
 
-    let organization_id = if let Some((id, status, existing_clerk_id)) = existing {
+    let organization_id = if let Some((id, status, existing_clerk_id)) = existing_by_clerk {
         if status == "active" && existing_clerk_id.as_deref() == Some(clerk_org_id.as_str()) {
             let owner: Option<Uuid> = sqlx::query_scalar(
                 "SELECT user_id FROM organization_memberships
@@ -266,19 +256,60 @@ pub async fn provision_owner(
                 });
             }
         }
+
+        let target_id = if legacy_match && id != LEGACY_ORGANIZATION_ID {
+            if !legacy_exists || status == "active" {
+                return Err(AppError::Conflict {
+                    code: "legacy_organization_conflict",
+                    message: "The legacy organization could not be mapped safely.".to_string(),
+                    details: None,
+                });
+            }
+            sqlx::query(
+                "UPDATE organization_memberships
+                 SET organization_id = $1, updated_at = now()
+                 WHERE organization_id = $2",
+            )
+            .bind(LEGACY_ORGANIZATION_ID)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("DELETE FROM organizations WHERE id = $1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            LEGACY_ORGANIZATION_ID
+        } else {
+            id
+        };
+
         sqlx::query(
             "UPDATE organizations
              SET clerk_org_id = $2, name = $3, status = 'pending_owner',
                  created_by_clerk_user_id = $4, updated_at = now()
              WHERE id = $1",
         )
-        .bind(id)
+        .bind(target_id)
         .bind(&clerk_org_id)
         .bind(&name)
         .bind(&user.clerk_user_id)
         .execute(&mut *tx)
         .await?;
-        id
+        target_id
+    } else if legacy_match && legacy_exists {
+        sqlx::query(
+            "UPDATE organizations
+             SET clerk_org_id = $2, name = $3, status = 'pending_owner',
+                 created_by_clerk_user_id = $4, updated_at = now()
+             WHERE id = $1",
+        )
+        .bind(LEGACY_ORGANIZATION_ID)
+        .bind(&clerk_org_id)
+        .bind(&name)
+        .bind(&user.clerk_user_id)
+        .execute(&mut *tx)
+        .await?;
+        LEGACY_ORGANIZATION_ID
     } else {
         let id = Uuid::new_v4();
         sqlx::query(

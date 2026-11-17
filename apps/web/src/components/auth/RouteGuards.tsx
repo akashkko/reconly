@@ -83,7 +83,11 @@ export function RequireOrganization({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!auth.me?.organization || !auth.me.organization.role) {
+  if (
+    !auth.me?.organization ||
+    auth.me.organization.status !== 'active' ||
+    !auth.me.organization.role
+  ) {
     return <Navigate to="/onboarding/organization" replace />;
   }
 
