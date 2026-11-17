@@ -52,9 +52,11 @@ export function ClerkAuthBridge({ children }: { children: ReactNode }) {
     if (!isLoaded) {
       return;
     }
-    setAuthTokenGetter((options) => getToken(options));
+    setAuthTokenGetter((options) =>
+      getToken({ ...options, organizationId: orgId ?? undefined }),
+    );
     return () => setAuthTokenGetter(null);
-  }, [getToken, isLoaded]);
+  }, [getToken, isLoaded, orgId]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
