@@ -20,6 +20,8 @@ use sqlx::types::Json as SqlJson;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
+use crate::auth::context::OrgContext;
 use crate::db::{self, ReconciliationRow, ResultRow};
 use crate::dto::{
     status_from_str, ConfigDto, CreateReconciliationRequest, InvoiceDto, MatchCriteriaDto,
@@ -47,8 +49,10 @@ const MAX_PAGE_SIZE: i64 = 100;
 )]
 pub async fn create_reconciliation(
     State(state): State<AppState>,
+    org: OrgContext,
     payload: Result<Json<CreateReconciliationRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ReconciliationDetailDto>), AppError> {
+    org.require("reconciliations.create")?;
     let Json(request) = payload.map_err(|_| {
         AppError::InvalidRequest(
             "The request body must be valid JSON matching the API contract.".to_string(),
@@ -72,6 +76,7 @@ pub async fn create_reconciliation(
 
     ensure_import_kind(
         &state,
+        org.organization_id,
         request.invoice_import_id,
         "invoice",
         "invoice_import_id",
@@ -79,14 +84,17 @@ pub async fn create_reconciliation(
     .await?;
     ensure_import_kind(
         &state,
+        org.organization_id,
         request.payment_import_id,
         "payment",
         "payment_import_id",
     )
     .await?;
 
-    let invoices = db::load_invoices(&state.pool, request.invoice_import_id).await?;
-    let payments = db::load_payments(&state.pool, request.payment_import_id).await?;
+    let invoices =
+        db::load_invoices(&state.pool, org.organization_id, request.invoice_import_id).await?;
+    let payments =
+        db::load_payments(&state.pool, org.organization_id, request.payment_import_id).await?;
     let engine_config = config.clone();
     let report =
         tokio::task::spawn_blocking(move || reconcile(&invoices, &payments, &engine_config))
@@ -103,12 +111,13 @@ pub async fn create_reconciliation(
     let _created_at =
         sqlx::query_scalar::<_, DateTime<Utc>>(
             "INSERT INTO reconciliations
-         (id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
-          period_label, period_start, period_end)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (id, organization_id, invoice_import_id, payment_import_id, date_window_days,
+          amount_tolerance, summary, period_label, period_start, period_end)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          RETURNING created_at",
         )
         .bind(id)
+        .bind(org.organization_id)
         .bind(request.invoice_import_id)
         .bind(request.payment_import_id)
         .bind(i32::try_from(config.date_window_days).map_err(|_| {
@@ -172,11 +181,13 @@ pub async fn create_reconciliation(
         let result_id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO reconciliation_results
-             (id, reconciliation_id, result_order, status, currency, invoice_number, payment_reference, supplier_name,
-              invoice_amount, payment_amount, variance, explanation, review_required, criteria, invoice, payment)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+             (id, organization_id, reconciliation_id, result_order, status, currency, invoice_number,
+              payment_reference, supplier_name, invoice_amount, payment_amount, variance, explanation,
+              review_required, criteria, invoice, payment)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
         )
         .bind(result_id)
+        .bind(org.organization_id)
         .bind(id)
         .bind(result_order)
         .bind(result.status.as_str())
@@ -199,32 +210,51 @@ pub async fn create_reconciliation(
             let exception_id = Uuid::new_v4();
             let reference = format!("EXC-{}", result_id.simple().to_string()[..8].to_uppercase());
             sqlx::query(
-                "INSERT INTO exceptions (id, result_id, reference, status)
-                 VALUES ($1, $2, $3, 'open')",
+                "INSERT INTO exceptions (id, organization_id, result_id, reference, status)
+                 VALUES ($1, $2, $3, $4, 'open')",
             )
             .bind(exception_id)
+            .bind(org.organization_id)
             .bind(result_id)
             .bind(&reference)
             .execute(&mut *transaction)
             .await?;
             sqlx::query(
                 "INSERT INTO exception_history
-                 (id, exception_id, from_status, to_status, note, changed_by)
-                 VALUES ($1, $2, NULL, 'open', $3, NULL)",
+                 (id, organization_id, exception_id, from_status, to_status, note, changed_by)
+                 VALUES ($1, $2, $3, NULL, 'open', $4, $5)",
             )
             .bind(Uuid::new_v4())
+            .bind(org.organization_id)
             .bind(exception_id)
             .bind("Exception created by reconciliation run.")
+            .bind(&org.clerk_user_id)
             .execute(&mut *transaction)
             .await?;
         }
     }
 
     transaction.commit().await?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "reconciliation.created",
+            target_type: Some("reconciliation"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({ "period_label": period_label }),
+            event_key: Some(format!("reconciliation:{id}")),
+        },
+    )
+    .await?;
 
-    let detail = load_detail(&state, id).await?.ok_or_else(|| {
-        AppError::Internal("The new reconciliation could not be loaded.".to_string())
-    })?;
+    let detail = load_detail(&state, org.organization_id, id)
+        .await?
+        .ok_or_else(|| {
+            AppError::Internal("The new reconciliation could not be loaded.".to_string())
+        })?;
 
     Ok((StatusCode::CREATED, Json(detail)))
 }
@@ -248,8 +278,10 @@ pub struct ReconciliationListQuery {
 )]
 pub async fn list_reconciliations(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<ReconciliationListQuery>,
 ) -> Result<Json<ReconciliationListDto>, AppError> {
+    org.require("reconciliations.read")?;
     let period_pattern = query
         .period
         .as_deref()
@@ -297,12 +329,14 @@ pub async fn list_reconciliations(
 
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT count(*)::bigint FROM reconciliations
-         WHERE ($1::text IS NULL OR period_label ILIKE $1 ESCAPE '\\')
-           AND ($2::text IS NULL OR summary -> 'matched_by_currency' ? $2)
-           AND ($3::text IS NULL OR
+         WHERE organization_id = $1
+           AND ($2::text IS NULL OR period_label ILIKE $2 ESCAPE '\\')
+           AND ($3::text IS NULL OR summary -> 'matched_by_currency' ? $3)
+           AND ($4::text IS NULL OR
                 (CASE WHEN COALESCE((summary ->> 'review_required')::int, 0) > 0
-                      THEN 'needs_review' ELSE 'completed' END) = $3)",
+                      THEN 'needs_review' ELSE 'completed' END) = $4)",
     )
+    .bind(org.organization_id)
     .bind(period_pattern.as_deref())
     .bind(currency.as_deref())
     .bind(status.as_deref())
@@ -313,14 +347,16 @@ pub async fn list_reconciliations(
         "SELECT id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
                 period_label, period_start, period_end, created_at
          FROM reconciliations
-         WHERE ($1::text IS NULL OR period_label ILIKE $1 ESCAPE '\\')
-           AND ($2::text IS NULL OR summary -> 'matched_by_currency' ? $2)
-           AND ($3::text IS NULL OR
+         WHERE organization_id = $1
+           AND ($2::text IS NULL OR period_label ILIKE $2 ESCAPE '\\')
+           AND ($3::text IS NULL OR summary -> 'matched_by_currency' ? $3)
+           AND ($4::text IS NULL OR
                 (CASE WHEN COALESCE((summary ->> 'review_required')::int, 0) > 0
-                      THEN 'needs_review' ELSE 'completed' END) = $3)
+                      THEN 'needs_review' ELSE 'completed' END) = $4)
          ORDER BY created_at DESC, id
-         LIMIT $4 OFFSET $5",
+         LIMIT $5 OFFSET $6",
     )
+    .bind(org.organization_id)
     .bind(period_pattern.as_deref())
     .bind(currency.as_deref())
     .bind(status.as_deref())
@@ -393,14 +429,18 @@ pub struct ReconciliationComparison {
 )]
 pub async fn compare_reconciliations(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<CompareQuery>,
 ) -> Result<Json<ReconciliationComparison>, AppError> {
-    let base = load_detail(&state, query.base)
+    org.require("reconciliations.read")?;
+    let base = load_detail(&state, org.organization_id, query.base)
         .await?
         .ok_or_else(|| AppError::NotFound("Base reconciliation was not found.".to_string()))?;
-    let compare = load_detail(&state, query.compare).await?.ok_or_else(|| {
-        AppError::NotFound("Comparison reconciliation was not found.".to_string())
-    })?;
+    let compare = load_detail(&state, org.organization_id, query.compare)
+        .await?
+        .ok_or_else(|| {
+            AppError::NotFound("Comparison reconciliation was not found.".to_string())
+        })?;
 
     let currency = resolve_comparison_currency(query.currency.as_deref(), &base, &compare)?;
     let base_side = comparison_side(&base, &currency);
@@ -584,12 +624,14 @@ fn parse_money(value: &str) -> Decimal {
 )]
 pub async fn get_reconciliation(
     State(state): State<AppState>,
+    org: OrgContext,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<ReconciliationDetailDto>, AppError> {
+    org.require("reconciliations.read")?;
     let Path(id) = id.map_err(|_| {
         AppError::InvalidRequest("The reconciliation ID must be a valid UUID.".to_string())
     })?;
-    load_detail(&state, id)
+    load_detail(&state, org.organization_id, id)
         .await?
         .map(Json)
         .ok_or_else(|| AppError::NotFound(format!("Reconciliation '{id}' was not found.")))
@@ -607,14 +649,33 @@ pub async fn get_reconciliation(
 )]
 pub async fn export_reconciliation(
     State(state): State<AppState>,
+    org: OrgContext,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, AppError> {
+    org.require("reports.export")?;
     let Path(id) = id.map_err(|_| {
         AppError::InvalidRequest("The reconciliation ID must be a valid UUID.".to_string())
     })?;
-    let detail = load_detail(&state, id)
+    let detail = load_detail(&state, org.organization_id, id)
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Reconciliation '{id}' was not found.")))?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "reconciliation.csv_exported",
+            target_type: Some("reconciliation"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({}),
+            event_key: Some(format!(
+                "reconciliation-export:{id}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
+        },
+    )
+    .await?;
     let csv = build_export_csv(&detail)?;
 
     let mut response = csv.into_response();
@@ -635,11 +696,12 @@ pub async fn export_reconciliation(
 
 async fn ensure_import_kind(
     state: &AppState,
+    organization_id: Uuid,
     id: Uuid,
     expected: &str,
     label: &str,
 ) -> Result<(), AppError> {
-    match db::import_kind(&state.pool, id).await? {
+    match db::import_kind(&state.pool, organization_id, id).await? {
         Some(kind) if kind == expected => Ok(()),
         Some(_) => Err(AppError::InvalidRequest(format!(
             "{label} must reference a {expected} import."
@@ -729,9 +791,11 @@ fn resolve_period(
 
 pub(crate) async fn load_detail(
     state: &AppState,
+    organization_id: Uuid,
     id: Uuid,
 ) -> Result<Option<ReconciliationDetailDto>, AppError> {
-    let Some((row, results)) = db::load_reconciliation(&state.pool, id).await? else {
+    let Some((row, results)) = db::load_reconciliation(&state.pool, organization_id, id).await?
+    else {
         return Ok(None);
     };
     let date_window_days = u32::try_from(row.date_window_days).map_err(|_| {

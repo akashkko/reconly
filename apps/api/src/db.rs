@@ -100,24 +100,33 @@ pub struct ResultRow {
     pub exception_status: Option<String>,
 }
 
-pub async fn import_kind(pool: &PgPool, id: Uuid) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar::<_, String>("SELECT kind FROM import_batches WHERE id = $1")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+pub async fn import_kind(
+    pool: &PgPool,
+    organization_id: Uuid,
+    id: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT kind FROM import_batches WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(id)
+    .bind(organization_id)
+    .fetch_optional(pool)
+    .await
 }
 
 pub async fn load_invoices(
     pool: &PgPool,
+    organization_id: Uuid,
     import_id: Uuid,
 ) -> Result<Vec<InvoiceRecord>, sqlx::Error> {
     let rows = sqlx::query_as::<_, InvoiceRow>(
         "SELECT source_row, invoice_number, supplier_name, invoice_date, due_date, amount, currency, purchase_order
          FROM invoices
-         WHERE import_id = $1
+         WHERE import_id = $1 AND organization_id = $2
          ORDER BY source_row",
     )
     .bind(import_id)
+    .bind(organization_id)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(InvoiceRecord::from).collect())
@@ -125,15 +134,17 @@ pub async fn load_invoices(
 
 pub async fn load_payments(
     pool: &PgPool,
+    organization_id: Uuid,
     import_id: Uuid,
 ) -> Result<Vec<PaymentRecord>, sqlx::Error> {
     let rows = sqlx::query_as::<_, PaymentRow>(
         "SELECT source_row, payment_reference, supplier_name, payment_date, amount, currency, invoice_reference
          FROM payments
-         WHERE import_id = $1
+         WHERE import_id = $1 AND organization_id = $2
          ORDER BY source_row",
     )
     .bind(import_id)
+    .bind(organization_id)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(PaymentRecord::from).collect())
@@ -141,37 +152,50 @@ pub async fn load_payments(
 
 pub async fn list_reconciliations(
     pool: &PgPool,
+    organization_id: Uuid,
     limit: i64,
 ) -> Result<Vec<ReconciliationRow>, sqlx::Error> {
     sqlx::query_as::<_, ReconciliationRow>(
         "SELECT id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
                 period_label, period_start, period_end, created_at
          FROM reconciliations
+         WHERE organization_id = $1
          ORDER BY created_at DESC
-         LIMIT $1",
+         LIMIT $2",
     )
+    .bind(organization_id)
     .bind(limit)
     .fetch_all(pool)
     .await
 }
 
-pub async fn invoice_by_id(pool: &PgPool, id: Uuid) -> Result<Option<InvoiceRecord>, sqlx::Error> {
+pub async fn invoice_by_id(
+    pool: &PgPool,
+    organization_id: Uuid,
+    id: Uuid,
+) -> Result<Option<InvoiceRecord>, sqlx::Error> {
     let row = sqlx::query_as::<_, InvoiceRow>(
         "SELECT source_row, invoice_number, supplier_name, invoice_date, due_date, amount, currency, purchase_order
-         FROM invoices WHERE id = $1",
+         FROM invoices WHERE id = $1 AND organization_id = $2",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_optional(pool)
     .await?;
     Ok(row.map(InvoiceRecord::from))
 }
 
-pub async fn payment_by_id(pool: &PgPool, id: Uuid) -> Result<Option<PaymentRecord>, sqlx::Error> {
+pub async fn payment_by_id(
+    pool: &PgPool,
+    organization_id: Uuid,
+    id: Uuid,
+) -> Result<Option<PaymentRecord>, sqlx::Error> {
     let row = sqlx::query_as::<_, PaymentRow>(
         "SELECT source_row, payment_reference, supplier_name, payment_date, amount, currency, invoice_reference
-         FROM payments WHERE id = $1",
+         FROM payments WHERE id = $1 AND organization_id = $2",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_optional(pool)
     .await?;
     Ok(row.map(PaymentRecord::from))
@@ -179,15 +203,17 @@ pub async fn payment_by_id(pool: &PgPool, id: Uuid) -> Result<Option<PaymentReco
 
 pub async fn load_reconciliation(
     pool: &PgPool,
+    organization_id: Uuid,
     id: Uuid,
 ) -> Result<Option<(ReconciliationRow, Vec<ResultRow>)>, sqlx::Error> {
     let Some(reconciliation) = sqlx::query_as::<_, ReconciliationRow>(
         "SELECT id, invoice_import_id, payment_import_id, date_window_days, amount_tolerance, summary,
                 period_label, period_start, period_end, created_at
          FROM reconciliations
-         WHERE id = $1",
+         WHERE id = $1 AND organization_id = $2",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_optional(pool)
     .await?
     else {
@@ -200,10 +226,11 @@ pub async fn load_reconciliation(
                 e.id AS exception_id, e.status AS exception_status
          FROM reconciliation_results rr
          LEFT JOIN exceptions e ON e.result_id = rr.id
-         WHERE rr.reconciliation_id = $1
+         WHERE rr.reconciliation_id = $1 AND rr.organization_id = $2
          ORDER BY rr.result_order",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_all(pool)
     .await?;
 

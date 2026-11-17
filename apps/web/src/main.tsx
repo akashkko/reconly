@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
+import { AuthProvider } from '@/lib/auth/AuthProvider';
 import { LanguageProvider } from '@/lib/i18n';
 import './index.css';
 
@@ -16,9 +17,11 @@ createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
       <LanguageProvider>
-        <ErrorBoundary>
-          <App />
-        </ErrorBoundary>
+        <AuthProvider>
+          <ErrorBoundary>
+            <App />
+          </ErrorBoundary>
+        </AuthProvider>
       </LanguageProvider>
     </ThemeProvider>
   </StrictMode>,

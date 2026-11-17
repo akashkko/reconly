@@ -10,6 +10,7 @@ use sqlx::types::Json as SqlJson;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::auth::context::OrgContext;
 use crate::error::AppError;
 use crate::AppState;
 
@@ -82,15 +83,18 @@ impl From<TemplateRow> for ImportTemplateDto {
 )]
 pub async fn list_templates(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<TemplateListQuery>,
 ) -> Result<Json<Vec<ImportTemplateDto>>, AppError> {
+    org.require("imports.read")?;
     let kind = validate_kind(query.kind.as_deref(), false)?;
     let rows = sqlx::query_as::<_, TemplateRow>(
         "SELECT id, name, kind, column_mapping, date_format, created_at, updated_at
          FROM import_templates
-         WHERE ($1::text IS NULL OR kind = $1)
+         WHERE organization_id = $1 AND ($2::text IS NULL OR kind = $2)
          ORDER BY kind, updated_at DESC",
     )
+    .bind(org.organization_id)
     .bind(kind)
     .fetch_all(&state.pool)
     .await?;
@@ -108,21 +112,25 @@ pub async fn list_templates(
 )]
 pub async fn create_template(
     State(state): State<AppState>,
+    org: OrgContext,
     Json(request): Json<CreateTemplateRequest>,
 ) -> Result<(StatusCode, Json<ImportTemplateDto>), AppError> {
+    org.require("templates.manage")?;
     let name = clean_name(&request.name)?;
     let kind = validate_kind(Some(&request.kind), true)?
         .ok_or_else(|| AppError::InvalidRequest("kind is required.".to_string()))?;
     validate_mapping(kind, &request.column_mapping)?;
     let date_format = clean_date_format(request.date_format)?;
-    ensure_name_available(&state, kind, &name, None).await?;
+    ensure_name_available(&state, org.organization_id, kind, &name, None).await?;
 
     let row = sqlx::query_as::<_, TemplateRow>(
-        "INSERT INTO import_templates (id, name, kind, column_mapping, date_format)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO import_templates
+         (id, organization_id, name, kind, column_mapping, date_format)
+         VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, name, kind, column_mapping, date_format, created_at, updated_at",
     )
     .bind(Uuid::new_v4())
+    .bind(org.organization_id)
     .bind(&name)
     .bind(kind)
     .bind(SqlJson(request.column_mapping))
@@ -143,28 +151,33 @@ pub async fn create_template(
 )]
 pub async fn update_template(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
     Json(request): Json<UpdateTemplateRequest>,
 ) -> Result<Json<ImportTemplateDto>, AppError> {
+    org.require("templates.manage")?;
     let name = clean_name(&request.name)?;
     let date_format = clean_date_format(request.date_format)?;
-    let existing =
-        sqlx::query_as::<_, (String,)>("SELECT kind FROM import_templates WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&state.pool)
-            .await?
-            .ok_or_else(|| AppError::NotFound("Import template was not found.".to_string()))?;
+    let existing = sqlx::query_as::<_, (String,)>(
+        "SELECT kind FROM import_templates WHERE id = $1 AND organization_id = $2",
+    )
+    .bind(id)
+    .bind(org.organization_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Import template was not found.".to_string()))?;
     let kind = existing.0.as_str();
     validate_mapping(kind, &request.column_mapping)?;
-    ensure_name_available(&state, kind, &name, Some(id)).await?;
+    ensure_name_available(&state, org.organization_id, kind, &name, Some(id)).await?;
 
     let row = sqlx::query_as::<_, TemplateRow>(
         "UPDATE import_templates
-         SET name = $2, column_mapping = $3, date_format = $4, updated_at = now()
-         WHERE id = $1
+         SET name = $3, column_mapping = $4, date_format = $5, updated_at = now()
+         WHERE id = $1 AND organization_id = $2
          RETURNING id, name, kind, column_mapping, date_format, created_at, updated_at",
     )
     .bind(id)
+    .bind(org.organization_id)
     .bind(&name)
     .bind(SqlJson(request.column_mapping))
     .bind(&date_format)
@@ -183,10 +196,13 @@ pub async fn update_template(
 )]
 pub async fn delete_template(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let result = sqlx::query("DELETE FROM import_templates WHERE id = $1")
+    org.require("templates.manage")?;
+    let result = sqlx::query("DELETE FROM import_templates WHERE id = $1 AND organization_id = $2")
         .bind(id)
+        .bind(org.organization_id)
         .execute(&state.pool)
         .await?;
     if result.rows_affected() == 0 {
@@ -278,6 +294,7 @@ fn validate_mapping(kind: &str, mapping: &ColumnMapping) -> Result<(), AppError>
 
 async fn ensure_name_available(
     state: &AppState,
+    organization_id: Uuid,
     kind: &str,
     name: &str,
     excluding: Option<Uuid>,
@@ -285,10 +302,11 @@ async fn ensure_name_available(
     let existing = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS(
             SELECT 1 FROM import_templates
-            WHERE kind = $1 AND lower(name) = lower($2)
-              AND ($3::uuid IS NULL OR id <> $3)
+            WHERE organization_id = $1 AND kind = $2 AND lower(name) = lower($3)
+              AND ($4::uuid IS NULL OR id <> $4)
          )",
     )
+    .bind(organization_id)
     .bind(kind)
     .bind(name)
     .bind(excluding)

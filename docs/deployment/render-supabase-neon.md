@@ -21,8 +21,9 @@ migrations:
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-The API runs SQLx migrations at startup. If the database user cannot create extensions, enable
-`pg_trgm` in the provider dashboard before deploying the API.
+The API does not run SQLx migrations at startup. Run the explicit `reconly-migrate`
+job before the API. If the database user cannot create extensions, enable
+`pg_trgm` in the provider dashboard before deploying.
 
 ### Neon (current provider)
 
@@ -48,7 +49,7 @@ Do not commit the database URL. Treat it as a secret.
 Create a Render Blueprint from this repository. `render.yaml` defines:
 
 - Docker build from `./Dockerfile`
-- Health check `/health`
+- Health check `/ready`
 - `CORS_ALLOWED_ORIGINS=https://reconly-mu.vercel.app`
 - A prompted `DATABASE_URL` secret
 
@@ -61,20 +62,42 @@ deployed in Render's Singapore (Southeast Asia) region.
 2. Connect the repository.
 3. Runtime: **Docker**
 4. Dockerfile path: `./Dockerfile`
-5. Health check path: `/health`
+5. Health check path: `/ready`
 6. Add environment variables:
 
 ```text
 DATABASE_URL=<Neon-or-Supabase-connection-string>
+DATABASE_URL_UNPOOLED=<Neon-direct-connection-string>
 CORS_ALLOWED_ORIGINS=https://reconly-mu.vercel.app
 RUST_LOG=reconly_api=info,tower_http=info,sqlx=warn
 MAX_UPLOAD_BYTES=10485760
 MAX_CSV_ROWS=10000
+API_DOCS_ENABLED=false
+AUTH_TEST_MODE=false
+MAINTENANCE_MODE=false
+CLERK_ISSUER=https://your-clerk-issuer
+CLERK_AUTHORIZED_PARTIES=https://reconly-mu.vercel.app
+CLERK_SECRET_KEY=<secret>
+CLERK_WEBHOOK_SIGNING_SECRET=<secret>
+LEGACY_CLERK_ORG_ID=<legacy-org-id>
+OPS_ADMIN_TOKEN=<at-least-32-bytes>
+WEBHOOK_PAYLOAD_ENCRYPTION_KEY=<base64-32-byte-key>
 ```
+
+Run the one-off migration before deploying the API:
+
+```bash
+docker run --rm -e DATABASE_URL_UNPOOLED="$DATABASE_URL_UNPOOLED" \
+  reconly-api /usr/local/bin/reconly-migrate
+```
+
+Render Blueprints do not currently support a first-class one-off job. Create the migration as a
+manual Render Job using the same image and `dockerCommand=/usr/local/bin/reconly-migrate`, or run the
+command from a trusted operator environment with the unpooled URL.
 
 Do not set `PORT`; Render provides it. The application reads `PORT` and binds to `0.0.0.0`.
 
-Wait for migrations to complete and verify:
+Wait for the migration job to complete and verify:
 
 ```bash
 curl https://reconly-api-1.onrender.com/health
@@ -87,6 +110,7 @@ In the Vercel project, set the production environment variable:
 
 ```text
 VITE_API_URL=https://reconly-api-1.onrender.com/api
+VITE_CLERK_PUBLISHABLE_KEY=<Clerk publishable key>
 ```
 
 The frontend is deployed in Vercel region `sin1` (Singapore).
@@ -117,8 +141,9 @@ origin explicitly if it needs API access. Wildcard origins are rejected by the A
 - The API is single-instance with a SQLx pool capped at 10 connections.
 - Database logs and Nginx access logs may contain request metadata; see the public Security & Data
   Handling page.
-- No authentication or rate limiting exists. Use synthetic data only and do not expose real
-  financial records, personal data or confidential business information.
+- Business routes require Clerk authentication and organization membership. Only the protected
+  operator webhook endpoint has a dedicated rate limiter; add general API throttling before public
+  production use. Use synthetic data only in the portfolio demo.
 - The current frontend, API and database are hosted in Singapore, outside Malaysia. Vercel's global
   CDN and Google Fonts may process request metadata outside Singapore. Confirm platform backup and
   log-retention behavior before processing real personal data.

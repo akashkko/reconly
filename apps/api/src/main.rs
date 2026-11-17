@@ -1,4 +1,4 @@
-use reconly_api::{app, config::Config, AppState};
+use reconly_api::{app, auth::AuthState, config::Config, AppState};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
@@ -25,14 +25,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url)
         .await?;
 
-    sqlx::migrate!("../../migrations").run(&pool).await?;
+    let applied_version: Option<i64> =
+        sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations WHERE success")
+            .fetch_one(&pool)
+            .await?;
+    if applied_version.unwrap_or_default() < reconly_api::REQUIRED_MIGRATION_VERSION {
+        return Err(
+            "database schema is behind; run reconly-migrate before starting the API".into(),
+        );
+    }
 
+    let auth = AuthState::from_config(&config)?;
     let state = AppState {
         pool,
         max_upload_bytes: config.max_upload_bytes,
         max_csv_rows: config.max_csv_rows,
         cors_allowed_origins: config.cors_allowed_origins,
+        auth,
     };
+
+    let worker_state = state.clone();
+    tokio::spawn(async move {
+        let mut webhook_interval = tokio::time::interval(std::time::Duration::from_secs(60));
+        let mut reconciliation_interval =
+            tokio::time::interval(std::time::Duration::from_secs(15 * 60));
+        loop {
+            tokio::select! {
+                _ = webhook_interval.tick() => {
+                    reconly_api::routes::webhooks::retry_due_events(&worker_state).await;
+                }
+                _ = reconciliation_interval.tick() => {
+                    reconly_api::reconcile::run_membership_reconciliation(&worker_state).await;
+                }
+            }
+        }
+    });
 
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(port = config.port, "Reconly API listening");

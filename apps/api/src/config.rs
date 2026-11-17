@@ -9,6 +9,19 @@ pub struct Config {
     pub cors_allowed_origins: Vec<HeaderValue>,
     pub max_upload_bytes: usize,
     pub max_csv_rows: usize,
+    pub clerk_issuer: Option<String>,
+    pub clerk_jwks_url: Option<String>,
+    pub clerk_authorized_parties: Vec<String>,
+    pub clerk_audience: Option<String>,
+    pub clerk_secret_key: Option<String>,
+    pub clerk_webhook_secret: Option<String>,
+    pub legacy_clerk_org_id: Option<String>,
+    pub api_docs_enabled: bool,
+    pub maintenance_mode: bool,
+    pub auth_test_mode: bool,
+    pub ops_admin_token: Option<String>,
+    pub ops_previous_token: Option<String>,
+    pub webhook_payload_key: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -32,6 +45,25 @@ impl Config {
         )?;
         let max_upload_bytes = optional_parsed("MAX_UPLOAD_BYTES", 10 * 1024 * 1024usize)?;
         let max_csv_rows = optional_parsed("MAX_CSV_ROWS", 10_000usize)?;
+        let clerk_issuer = optional_env("CLERK_ISSUER");
+        let clerk_jwks_url = optional_env("CLERK_JWKS_URL");
+        let clerk_authorized_parties = env::var("CLERK_AUTHORIZED_PARTIES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let clerk_audience = optional_env("CLERK_AUDIENCE");
+        let clerk_secret_key = optional_env("CLERK_SECRET_KEY");
+        let clerk_webhook_secret = optional_env("CLERK_WEBHOOK_SIGNING_SECRET");
+        let legacy_clerk_org_id = optional_env("LEGACY_CLERK_ORG_ID");
+        let api_docs_enabled = optional_parsed("API_DOCS_ENABLED", false)?;
+        let maintenance_mode = optional_parsed("MAINTENANCE_MODE", false)?;
+        let auth_test_mode = optional_parsed("AUTH_TEST_MODE", false)?;
+        let ops_admin_token = optional_env("OPS_ADMIN_TOKEN");
+        let ops_previous_token = optional_env("OPS_ADMIN_TOKEN_PREVIOUS");
+        let webhook_payload_key = optional_env("WEBHOOK_PAYLOAD_ENCRYPTION_KEY");
 
         Ok(Self {
             database_url,
@@ -39,8 +71,28 @@ impl Config {
             cors_allowed_origins,
             max_upload_bytes,
             max_csv_rows,
+            clerk_issuer,
+            clerk_jwks_url,
+            clerk_authorized_parties,
+            clerk_audience,
+            clerk_secret_key,
+            clerk_webhook_secret,
+            legacy_clerk_org_id,
+            api_docs_enabled,
+            maintenance_mode,
+            auth_test_mode,
+            ops_admin_token,
+            ops_previous_token,
+            webhook_payload_key,
         })
     }
+}
+
+fn optional_env(name: &str) -> Option<String> {
+    env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 fn parse_origins(raw: String) -> Result<Vec<HeaderValue>, ConfigError> {

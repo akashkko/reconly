@@ -116,7 +116,8 @@ docker compose up --build
 - Swagger UI: <http://localhost:8080/docs>
 - PostgreSQL: `localhost:5433` (bound to loopback in Compose; user/password/database: `reconly`)
 
-Migrations run automatically when the API starts. Upload
+Compose runs the separate migration command before starting the API. For a
+manual local run, execute `cargo run --bin reconly-migrate` first. Upload
 [`sample-data/invoices.csv`](sample-data/invoices.csv) and
 [`sample-data/payments.csv`](sample-data/payments.csv) to see the full report.
 Expected findings are documented in [sample-data/README.md](sample-data/README.md).
@@ -129,8 +130,15 @@ and `cargo`, `npm`.
 ```bash
 docker compose up -d db
 export DATABASE_URL="postgres://reconly:reconly@localhost:5433/reconly"
-cargo run -p reconly-api
+cargo run --bin reconly-migrate
+# No Clerk locally: use the non-production test identity.
+export AUTH_TEST_MODE=true
+cargo run -p reconly-api --features auth-test-mode
 ```
+
+With a real Clerk application, omit `--features auth-test-mode` and configure
+`CLERK_ISSUER`, `CLERK_SECRET_KEY`, `CLERK_AUTHORIZED_PARTIES`, and
+`CLERK_WEBHOOK_SIGNING_SECRET`.
 
 ```bash
 npm --prefix apps/web install
@@ -158,7 +166,9 @@ Copy [`.env.example`](.env.example) to `.env`. Do not commit `.env`.
 
 The Neon CLI writes `.env.local`. The API loads it after `.env` and prefers
 `DATABASE_URL_UNPOOLED` for migrations and the connection pool when it is
-present. Do not commit either env file.
+present. Do not commit either env file. Phase 4 also configures Clerk and the
+shared webhook operator token; see [`.env.example`](.env.example) and
+[`docs/deployment/render-supabase-neon.md`](docs/deployment/render-supabase-neon.md).
 
 | Variable           | Default          | Purpose                                    |
 | ------------------ | ---------------- | ------------------------------------------ |
@@ -170,6 +180,15 @@ present. Do not commit either env file.
 | `MAX_CSV_ROWS`     | `10000`          | Maximum data rows per import               |
 | `RUST_LOG`         | `reconly_api=info` | Tracing filter                          |
 | `VITE_API_URL`     | `/api`           | Frontend API base URL                      |
+| `VITE_CLERK_PUBLISHABLE_KEY` | empty | Browser Clerk key; required for Clerk mode |
+| `CLERK_ISSUER` / `CLERK_SECRET_KEY` | required in production | Clerk API identity |
+| `CLERK_AUTHORIZED_PARTIES` | localhost origins | Comma-separated allowed `azp` values |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | required in production | Svix webhook verification |
+| `LEGACY_CLERK_ORG_ID` | optional | Clerk organization that claims legacy data |
+| `API_DOCS_ENABLED` | `false` | Local Swagger only; production stays disabled |
+| `AUTH_TEST_MODE` | `false` | Local/Compose test identity; never production |
+| `MAINTENANCE_MODE` | `false` | Blocks all business API routes during migration |
+| `OPS_ADMIN_TOKEN` | optional | Shared webhook operator token, at least 32 bytes |
 
 ## Testing
 
@@ -197,8 +216,11 @@ See [docs/testing/testing-strategy.md](docs/testing/testing-strategy.md) and
 
 ## Security and scope
 
-- The MVP is a single-user CSV workspace and has **no authentication or
-  multi-tenancy**. Do not expose it as a public multi-tenant service.
+- Business routes require a Clerk session and an active organization membership.
+- Organization data is isolated by `organization_id` predicates and composite
+  foreign keys; roles are fixed by the Rust API.
+- Production migrations run through the explicit `reconly-migrate` job, never at
+  API startup.
 - Uploads are restricted by extension, media type, 10 MB size and 10,000 rows.
 - All SQL is parameterised. Financial values are never logged.
 - CSV exports neutralise spreadsheet formula injection.
@@ -273,7 +295,7 @@ processing of real personal data.
 
 ## Known limitations
 
-- No authentication, user accounts or audit log of human decisions yet.
+- No general API rate limiting outside the operator webhook endpoint.
 - No FX conversion; each currency is reconciled independently and Home
   analytics only shows the selected currency.
 - No bank/ERP integrations, OCR, payment execution or LLM features in the MVP.

@@ -16,6 +16,11 @@ import type {
   ImportHistoryResponse,
   ImportKind,
   ImportTemplate,
+  MeResponse,
+  OrganizationAuditEntry,
+  OrganizationInvitation,
+  OrganizationInvitationList,
+  OrganizationMember,
   ReconciliationComparison,
   ReconciliationDetail,
   ReconciliationListItem,
@@ -30,6 +35,20 @@ const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 const JSON_HEADERS = {
   Accept: 'application/json',
 };
+
+export type AuthTokenGetter = (options?: { skipCache?: boolean }) => Promise<string | null>;
+export type UnauthorizedHandler = (error: ApiClientError) => void;
+
+let authTokenGetter: AuthTokenGetter | null = null;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
+  authTokenGetter = getter;
+}
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -109,21 +128,107 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   );
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+function headersToRecord(headers?: HeadersInit): Record<string, string> {
+  if (!headers) {
+    return {};
+  }
+  if (headers instanceof Headers) {
+    const record: Record<string, string> = {};
+    headers.forEach((value, key) => {
+      record[key] = value;
+    });
+    return record;
+  }
+  if (Array.isArray(headers)) {
+    const record: Record<string, string> = {};
+    for (const [key, value] of headers) {
+      record[key] = value;
+    }
+    return record;
+  }
+  return { ...headers };
+}
 
+function withToken(init: RequestInit | undefined, token: string | null): RequestInit {
+  const headers = headersToRecord(init?.headers);
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const next: RequestInit = { ...init };
+  if (Object.keys(headers).length > 0) {
+    next.headers = headers;
+  }
+  return next;
+}
+
+function networkError(): ApiClientError {
+  return new ApiClientError(
+    0,
+    'Could not reach the Reconly API. Check that the service is running and try again.',
+    'network_error',
+  );
+}
+
+async function sendRequest(path: string, init?: RequestInit): Promise<Response> {
+  let token: string | null = null;
+  if (authTokenGetter) {
+    try {
+      token = await authTokenGetter();
+    } catch {
+      token = null;
+    }
+  }
+
+  let response: Response;
   try {
-    response = await fetch(buildUrl(path), init);
+    response = await fetch(buildUrl(path), withToken(init, token));
   } catch {
-    throw new ApiClientError(
-      0,
-      'Could not reach the Reconly API. Check that the service is running and try again.',
-      'network_error',
-    );
+    throw networkError();
+  }
+
+  if (response.status === 401 && authTokenGetter) {
+    let refreshedToken: string | null = null;
+    try {
+      refreshedToken = await authTokenGetter({ skipCache: true });
+    } catch {
+      refreshedToken = null;
+    }
+
+    try {
+      response = await fetch(buildUrl(path), withToken(init, refreshedToken));
+    } catch {
+      throw networkError();
+    }
+
+    if (response.status === 401) {
+      const error = await parseErrorResponse(response);
+      unauthorizedHandler?.(error);
+      throw error;
+    }
   }
 
   if (!response.ok) {
     throw await parseErrorResponse(response);
+  }
+
+  return response;
+}
+
+type ResponseMode = 'json' | 'void' | 'blob';
+
+async function requestWithMode<T>(
+  path: string,
+  init: RequestInit | undefined,
+  mode: ResponseMode,
+): Promise<T> {
+  const response = await sendRequest(path, init);
+
+  if (mode === 'void') {
+    return undefined as T;
+  }
+
+  if (mode === 'blob') {
+    return (await response.blob()) as T;
   }
 
   try {
@@ -135,6 +240,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       'invalid_response',
     );
   }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return requestWithMode<T>(path, init, 'json');
+}
+
+async function requestVoid(path: string, init?: RequestInit): Promise<void> {
+  return requestWithMode<void>(path, init, 'void');
+}
+
+async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
+  return requestWithMode<Blob>(path, init, 'blob');
 }
 
 export function getValidationErrors(error: unknown): ApiErrorDetail[] {
@@ -263,8 +380,16 @@ export async function getFindings(query: FindingsQuery = {}): Promise<FindingsRe
   );
 }
 
+function exportPath(id: string): string {
+  return `/v1/reconciliations/${encodeURIComponent(id)}/export.csv`;
+}
+
 export function exportUrl(id: string): string {
-  return buildUrl(`/v1/reconciliations/${encodeURIComponent(id)}/export.csv`);
+  return buildUrl(exportPath(id));
+}
+
+export async function downloadReconciliationExport(id: string): Promise<Blob> {
+  return requestBlob(exportPath(id), { headers: JSON_HEADERS });
 }
 
 export type ReportFormat = 'csv' | 'xlsx' | 'pdf';
@@ -287,18 +412,24 @@ export interface ReportQuery {
   date_to?: string;
 }
 
+function reportPath(id: string, query: ReportQuery): string {
+  return `/v1/reconciliations/${encodeURIComponent(id)}/report${queryString({
+    format: query.format,
+    type: query.type,
+    currency: query.currency,
+    supplier: query.supplier,
+    status: query.status,
+    date_from: query.date_from,
+    date_to: query.date_to,
+  })}`;
+}
+
 export function reportUrl(id: string, query: ReportQuery): string {
-  return buildUrl(
-    `/v1/reconciliations/${encodeURIComponent(id)}/report${queryString({
-      format: query.format,
-      type: query.type,
-      currency: query.currency,
-      supplier: query.supplier,
-      status: query.status,
-      date_from: query.date_from,
-      date_to: query.date_to,
-    })}`,
-  );
+  return buildUrl(reportPath(id, query));
+}
+
+export async function downloadReport(id: string, query: ReportQuery): Promise<Blob> {
+  return requestBlob(reportPath(id, query), { headers: JSON_HEADERS });
 }
 
 export async function searchRecords(query: SearchQuery): Promise<SearchResponse> {
@@ -421,22 +552,10 @@ export async function updateImportTemplate(
 }
 
 export async function deleteImportTemplate(id: string): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(buildUrl(`/v1/import-templates/${encodeURIComponent(id)}`), {
-      method: 'DELETE',
-      headers: JSON_HEADERS,
-    });
-  } catch {
-    throw new ApiClientError(
-      0,
-      'Could not reach the Reconly API. Check that the service is running and try again.',
-      'network_error',
-    );
-  }
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
+  return requestVoid(`/v1/import-templates/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: JSON_HEADERS,
+  });
 }
 
 export async function listImports(query: {
@@ -467,4 +586,98 @@ export async function compareReconciliations(input: {
     })}`,
     { headers: JSON_HEADERS },
   );
+}
+
+export async function getMe(): Promise<MeResponse> {
+  return request<MeResponse>('/v1/me', { headers: JSON_HEADERS });
+}
+
+export async function provisionOwner(clerkOrgId: string): Promise<MeResponse> {
+  return request<MeResponse>(
+    `/v1/organizations/${encodeURIComponent(clerkOrgId)}/provision-owner`,
+    { method: 'POST', headers: JSON_HEADERS },
+  );
+}
+
+export async function listOrganizationMembers(): Promise<OrganizationMember[]> {
+  return request<OrganizationMember[]>('/v1/organization/members', {
+    headers: JSON_HEADERS,
+  });
+}
+
+export async function listOrganizationInvitations(): Promise<OrganizationInvitation[]> {
+  const result = await request<OrganizationInvitation[] | OrganizationInvitationList>(
+    '/v1/organization/invitations',
+    { headers: JSON_HEADERS },
+  );
+  if (Array.isArray(result)) {
+    return result;
+  }
+  return Array.isArray(result.data) ? result.data : [];
+}
+
+export async function inviteOrganizationMember(
+  emailAddress: string,
+): Promise<OrganizationInvitation> {
+  return request<OrganizationInvitation>('/v1/organization/invitations', {
+    method: 'POST',
+    headers: {
+      ...JSON_HEADERS,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email_address: emailAddress }),
+  });
+}
+
+export async function revokeOrganizationInvitation(id: string): Promise<void> {
+  return requestVoid(`/v1/organization/invitations/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: JSON_HEADERS,
+  });
+}
+
+export async function removeOrganizationMember(membershipId: string): Promise<void> {
+  return requestVoid(`/v1/organization/members/${encodeURIComponent(membershipId)}`, {
+    method: 'DELETE',
+    headers: JSON_HEADERS,
+  });
+}
+
+export async function updateOrganizationMemberRole(
+  membershipId: string,
+  role: string,
+): Promise<{ id: string; role: string }> {
+  return request<{ id: string; role: string }>(
+    `/v1/organization/members/${encodeURIComponent(membershipId)}/role`,
+    {
+      method: 'PATCH',
+      headers: {
+        ...JSON_HEADERS,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ role }),
+    },
+  );
+}
+
+export async function transferOrganizationOwnership(
+  membershipId: string,
+): Promise<{ owner_membership_id: string }> {
+  return request<{ owner_membership_id: string }>(
+    '/v1/organization/ownership/transfer',
+    {
+      method: 'POST',
+      headers: {
+        ...JSON_HEADERS,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ membership_id: membershipId }),
+    },
+  );
+}
+
+export async function listOrganizationAudit(): Promise<OrganizationAuditEntry[]> {
+  return request<OrganizationAuditEntry[]>('/v1/organization/audit', {
+    headers: JSON_HEADERS,
+  });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Download, FileBarChart2, FileSpreadsheet, FileText } from 'lucide-react';
+import { ArrowLeft, Download, FileBarChart2, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { listReconciliations, reportUrl, type ReportFormat, type ReportType } from '@/lib/api';
+import { downloadReport, listReconciliations, type ReportFormat, type ReportType } from '@/lib/api';
+import { reportFilename, triggerBlobDownload } from '@/lib/download';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n';
 import type { ReconciliationListItem } from '@/types';
@@ -49,6 +50,8 @@ export function ReportsPage() {
   const [status, setStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -98,17 +101,34 @@ export function ReportsPage() {
   const effectiveType: ReportType = isReportType(reportType) ? reportType : 'summary';
   const typeInfo = REPORT_TYPES.find((entry) => entry.value === effectiveType) ?? REPORT_TYPES[0];
 
-  const downloadHref = selected
-    ? reportUrl(selected.id, {
-        format,
-        type: effectiveType,
-        currency: currency || undefined,
-        supplier: supplier.trim() || undefined,
-        status: status || undefined,
-        date_from: dateFrom || undefined,
-        date_to: dateTo || undefined,
-      })
-    : '#';
+  const handleDownload = async () => {
+    if (!selected) {
+      return;
+    }
+    const query = {
+      format,
+      type: effectiveType,
+      currency: currency || undefined,
+      supplier: supplier.trim() || undefined,
+      status: status || undefined,
+      date_from: dateFrom || undefined,
+      date_to: dateTo || undefined,
+    };
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      const blob = await downloadReport(selected.id, query);
+      triggerBlobDownload(blob, reportFilename(selected.period_label, query));
+    } catch (reason) {
+      setDownloadError(
+        reason instanceof Error
+          ? reason.message
+          : t('The report could not be downloaded right now.'),
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   if (!loading && runs.length === 0 && !error) {
     return (
@@ -315,19 +335,23 @@ export function ReportsPage() {
               })}
 
               {selected ? (
-                <a
-                  href={downloadHref}
-                  download
-                  className={`${buttonVariants()} w-full`}
-                >
-                  <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                <Button className="w-full" onClick={() => void handleDownload()} disabled={downloading}>
+                  {downloading ? (
+                    <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
                   {t('Download {format}', { format: format.toUpperCase() })}
-                </a>
+                </Button>
               ) : (
                 <Button className="w-full" disabled>
                   {t('Select a run to download')}
                 </Button>
               )}
+
+              {downloadError ? (
+                <p className="text-[11px] text-destructive">{downloadError}</p>
+              ) : null}
 
               <p className="text-[10px] leading-relaxed text-muted-foreground">
                 {t('PDF reports include a summary page and the selected transaction detail. CSV and Excel preserve machine-readable amounts.')}

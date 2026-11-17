@@ -40,10 +40,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
               Gunakan hanya data sintetik yang disediakan dalam repositori atau rekod rekaan lain.
             </p>
             <p>
-              Demo mungkin boleh diakses secara awam dan tidak mempunyai akaun pengguna atau
-              pengesahan. Sesiapa yang boleh mencapai demo mungkin boleh melihat, mengubah,
-              mengeksport atau memadam data di dalamnya. Jangan anggap sebarang muat naik sebagai
-              peribadi atau sulit.
+              Demo menggunakan Clerk untuk daftar masuk, sesi dan identiti organisasi. Data
+              perniagaan diasingkan mengikut organisasi aktif, dan akses terhad kepada ahli
+              organisasi yang telah daftar masuk. Jangan anggap sebarang muat naik sebagai peribadi
+              atau sulit.
             </p>
           </>
         ),
@@ -73,9 +73,11 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             <h3>Storan pelayar</h3>
             <p>
               Reconly menggunakan localStorage untuk tema, bahasa dan sehingga lima carian terkini.
-              Carian terkini boleh mengandungi nama pembekal atau teks lain yang anda masukkan. Nilai
-              ini kekal dalam pelayar anda dan tidak dihantar kepada pelayan kecuali apabila anda
-              menyerahkan carian.
+              Carian terkini disimpan secara berasingan bagi setiap pengguna dan organisasi yang
+              daftar masuk, dan boleh dikosongkan apabila anda log keluar atau bertukar organisasi.
+              Carian terkini boleh mengandungi nama pembekal atau teks lain yang anda masukkan.
+              Nilai ini kekal dalam pelayar anda dan tidak dihantar kepada pelayan kecuali apabila
+              anda menyerahkan carian.
             </p>
             <h3>Fon pihak ketiga</h3>
             <p>
@@ -83,10 +85,13 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
               menerima alamat IP dan pengepala permintaan pelayar anda sebagai sebahagian daripada
               permintaan itu. Reconly tidak mengawal pemprosesan oleh Google.
             </p>
-            <h3>Tiada akaun, analitik atau pengiklanan</h3>
+            <h3>Pengesahan dan data organisasi</h3>
             <p>
-              Aplikasi semasa tidak mempunyai akaun pengguna, skrip analitik, piksel pengiklanan
-              atau penjejakan merentas laman. Ia tidak menetapkan kuki aplikasi.
+              Clerk menyediakan pengesahan, kuki sesi dan data keahlian organisasi. Clerk menerima
+              butiran akaun seperti alamat e-mel, nama dan imej profil anda, bersama maklumat sesi
+              dan organisasi. Reconly menyimpan rekod pengguna setempat dan peranan keahlian
+              organisasi untuk mengawal akses kepada data kewangan. Demo tidak mengandungi skrip
+              analitik, piksel pengiklanan atau penjejakan merentas laman.
             </p>
           </>
         ),
@@ -154,8 +159,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             <p>
               Demo semasa menggunakan Vercel di wilayah sin1 (Singapura) untuk frontend, Render di
               Singapura (Asia Tenggara) untuk API, dan Neon PostgreSQL di Asia Pasifik (Singapura)
-              untuk pangkalan data. Vercel, Render dan Neon memproses data sebagai penyedia
-              pengehosan.
+              untuk pangkalan data. Clerk menyediakan pengesahan dan identiti organisasi, dan boleh
+              memproses data akaun, sesi dan organisasi di wilayah yang disokong oleh
+              perkhidmatannya. Vercel, Render, Neon dan Clerk memproses data sebagai penyedia
+              pengehosan atau identiti.
             </p>
             <p>
               Google Fonts digunakan untuk penghantaran fon. GitHub mengehoskan repositori sumber
@@ -188,15 +195,17 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         content: (
           <>
             <p>
-              Reconly menggunakan had muat naik 10 MB, had 10,000 baris CSV, pengesahan CSV,
-              pertanyaan SQL berparameter, pengelakan formula eksport, kontainer bukan root dan
-              pengepala keselamatan web. Butiran lanjut terdapat dalam halaman Keselamatan &
+              Reconly menggunakan Clerk untuk pengesahan dan identiti organisasi, had muat naik 10
+              MB, had 10,000 baris CSV, pengesahan CSV, pertanyaan SQL berparameter, pengelakan
+              formula eksport, kontainer bukan root dan pengepala keselamatan web. Peranan
+              organisasi mengehadkan tindakan pentadbiran dan kewangan. Butiran lanjut terdapat
+              dalam halaman Keselamatan &
               Pengendalian Data.
             </p>
             <p>
-              Tiada pengesahan, had kadar, pengimbasan perisian hasad atau jaminan penyulitan
-              data-semasa-rehat pada peringkat aplikasi. CORS bukan kawalan akses. Demo ini
-              disediakan untuk data sintetik sahaja.
+              Tiada had kadar di peringkat aplikasi, pengimbasan perisian hasad atau jaminan
+              penyulitan data-semasa-rehat pada peringkat aplikasi. Demo ini disediakan untuk data
+              sintetik sahaja.
             </p>
           </>
         ),
@@ -299,9 +308,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             records.
           </p>
           <p>
-            The demo may be publicly accessible and has no user accounts or authentication. Anyone
-            who can reach the demo may be able to view, change, export or delete data in it. Do not
-            treat any upload as private or confidential.
+            The demo uses Clerk for sign-in, sessions and organization identity. Business data is
+            scoped to the active organization, and access is limited to signed-in organization
+            members. Do not treat any upload as private or confidential.
           </p>
         </>
       ),
@@ -330,8 +339,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
           <h3>Browser storage</h3>
           <p>
             Reconly uses localStorage for theme, language and up to five recent searches. Recent
-            searches can contain supplier names or other text you enter. These values stay in your
-            browser and are not sent to the server except when you submit a search.
+            searches are stored separately for each signed-in user and organization and can be
+            cleared when you sign out or switch organization. They can contain supplier names or
+            other text you enter. These values stay in your browser and are not sent to the server
+            except when you submit a search.
           </p>
           <h3>Third-party fonts</h3>
           <p>
@@ -339,10 +350,13 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             your IP address and browser request headers as part of that request. Reconly does not
             control Google&apos;s processing.
           </p>
-          <h3>No accounts, analytics or advertising</h3>
+          <h3>Authentication and organization data</h3>
           <p>
-            The current app has no user accounts, analytics scripts, advertising pixels or
-            cross-site tracking. It does not set application cookies.
+            Clerk provides authentication, session cookies and organization membership data. Clerk
+            receives account details such as your email address, name and profile image, together
+            with session and organization information. Reconly stores a local user record and
+            organization membership role so it can apply access control to financial data. The demo
+            does not include analytics scripts, advertising pixels or cross-site tracking.
           </p>
         </>
       ),
@@ -407,7 +421,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
           <p>
             The current demo uses a Vercel frontend in region sin1 (Singapore), a Render API in
             Singapore (Southeast Asia), and a Neon PostgreSQL database in Asia Pacific (Singapore).
-            Vercel, Render and Neon process data as hosting providers.
+            Clerk provides authentication and organization identity, and may process account,
+            session and organization data in the regions supported by its service. Vercel, Render,
+            Neon and Clerk process data as hosting or identity providers.
           </p>
           <p>
             Google Fonts is used for font delivery. GitHub hosts the source repository and may
@@ -439,14 +455,15 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
       content: (
         <>
           <p>
-            Reconly uses a 10 MB upload limit, a 10,000-row CSV limit, CSV validation, parameterised
-            SQL queries, export formula neutralisation, non-root containers and web security
-            headers. More detail is in the Security &amp; Data Handling page.
+            Reconly uses Clerk for authentication and organization identity, a 10 MB upload limit, a
+            10,000-row CSV limit, CSV validation, parameterised SQL queries, export formula
+            neutralisation, non-root containers and web security headers. Organization roles limit
+            administrative and financial actions. More detail is in the Security &amp; Data Handling
+            page.
           </p>
           <p>
-            There is no authentication, rate limiting, malware scanning or application-level
-            encryption-at-rest guarantee. CORS is not access control. The demo is provided for
-            synthetic data only.
+            There is no application-level rate limiting, malware scanning or application-level
+            encryption-at-rest guarantee. The demo is provided for synthetic data only.
           </p>
         </>
       ),

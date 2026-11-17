@@ -1,7 +1,7 @@
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Method, Request, StatusCode};
 use http_body_util::BodyExt;
-use reconly_api::{app, AppState};
+use reconly_api::{app, auth::AuthState, AppState};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -12,6 +12,7 @@ fn test_state(pool: PgPool, max_csv_rows: usize) -> AppState {
         max_upload_bytes: 1024 * 1024,
         max_csv_rows,
         cors_allowed_origins: vec![HeaderValue::from_static("http://localhost:5173")],
+        auth: AuthState::test(),
     }
 }
 

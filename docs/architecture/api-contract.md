@@ -3,11 +3,11 @@
 Base path: `/api/v1`. All request and response bodies are JSON unless stated.
 Monetary values are **decimal strings** (`"1200.00"`) in every JSON payload.
 
-> **Phase 4 planned:** the current contract has no authentication or tenancy.
-> Authentication, organization scoping and the production removal of API
-> documentation are planned in
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md) and are not
-> implemented yet.
+> **Phase 4 implemented:** business routes require a Clerk bearer token and an
+> active organization membership. Organization scope comes from the verified
+> Clerk token; production API documentation is disabled. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
+> migration has not been executed.
 
 ## Errors
 
@@ -21,10 +21,16 @@ Monetary values are **decimal strings** (`"1200.00"`) in every JSON payload.
 }
 ```
 
-Codes: `invalid_request`, `validation_failed`, `unsupported_media_type`,
+Codes: `unauthorized`, `forbidden`, `organization_required`,
+`organization_pending`, `organization_deleted`, `membership_inactive`,
+`invalid_request`, `validation_failed`, `unsupported_media_type`,
 `payload_too_large`, `not_found`, `conflict`, `duplicate_import`,
-`invalid_status_transition`, `template_name_taken`, `database_error`,
-`internal_error`.
+`invalid_status_transition`, `template_name_taken`, `rate_limited`,
+`service_unavailable`, `database_error`, `internal_error`.
+
+Business routes require `Authorization: Bearer <Clerk session token>`. The active
+Clerk organization claim must match an active local membership. Cross-tenant
+object IDs return `404`.
 
 ## Health
 

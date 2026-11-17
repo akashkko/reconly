@@ -17,6 +17,8 @@ use sqlx::types::Json as SqlJson;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
+use crate::auth::context::OrgContext;
 use crate::db::ImportBatchRow;
 use crate::dto::ImportResponse;
 use crate::error::AppError;
@@ -59,8 +61,10 @@ impl ImportKind {
 )]
 pub async fn create_import(
     State(state): State<AppState>,
+    org: OrgContext,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<ImportResponse>), AppError> {
+    org.require("imports.create")?;
     let mut multipart = multipart.map_err(|_| {
         AppError::InvalidRequest(
             "A valid multipart/form-data upload with kind and file fields is required.".to_string(),
@@ -165,10 +169,11 @@ pub async fn create_import(
             sqlx::query_as::<_, (Uuid, String, DateTime<Utc>)>(
                 "SELECT id, original_filename, created_at
                  FROM import_batches
-                 WHERE kind = $1 AND file_hash = $2
+                 WHERE organization_id = $1 AND kind = $2 AND file_hash = $3
                  ORDER BY created_at DESC
                  LIMIT 1",
             )
+            .bind(org.organization_id)
             .bind(kind.as_str())
             .bind(&file_hash)
             .fetch_optional(&state.pool)
@@ -192,18 +197,60 @@ pub async fn create_import(
         ImportKind::Invoice => {
             let parsed = parse_invoices_csv(Cursor::new(bytes), &options)?;
             reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
-            let row =
-                persist_invoices(&state, &filename, &mapping, &file_hash, &parsed.records).await?;
+            let row = persist_invoices(
+                &state,
+                org.organization_id,
+                &filename,
+                &mapping,
+                &file_hash,
+                &parsed.records,
+            )
+            .await?;
+            audit_import(&state, &org, &row).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
         ImportKind::Payment => {
             let parsed = parse_payments_csv(Cursor::new(bytes), &options)?;
             reject_invalid(&parsed.errors, parsed.total_rows, parsed.records.len())?;
-            let row =
-                persist_payments(&state, &filename, &mapping, &file_hash, &parsed.records).await?;
+            let row = persist_payments(
+                &state,
+                org.organization_id,
+                &filename,
+                &mapping,
+                &file_hash,
+                &parsed.records,
+            )
+            .await?;
+            audit_import(&state, &org, &row).await?;
             Ok((StatusCode::CREATED, Json(ImportResponse::from(row))))
         }
     }
+}
+
+async fn audit_import(
+    state: &AppState,
+    org: &OrgContext,
+    row: &ImportBatchRow,
+) -> Result<(), AppError> {
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "import.created",
+            target_type: Some("import_batch"),
+            target_id: Some(&row.id.to_string()),
+            metadata: serde_json::json!({
+                "kind": row.kind,
+                "filename": row.original_filename,
+                "row_count": row.row_count
+            }),
+            event_key: Some(format!("import:{}", row.id)),
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn hex_hash(bytes: &[u8]) -> String {
@@ -253,6 +300,7 @@ fn reject_invalid(
 
 async fn persist_invoices(
     state: &AppState,
+    organization_id: Uuid,
     filename: &str,
     mapping: &ColumnMapping,
     file_hash: &str,
@@ -265,13 +313,14 @@ async fn persist_invoices(
 
     let row = sqlx::query_as::<_, ImportBatchRow>(
         "INSERT INTO import_batches
-         (id, kind, original_filename, row_count, column_mapping, file_hash,
+         (id, organization_id, kind, original_filename, row_count, column_mapping, file_hash,
           status, successful_rows, failed_rows)
-         VALUES ($1, 'invoice', $2, $3, $4, $5, 'completed', $3, 0)
+         VALUES ($1, $2, 'invoice', $3, $4, $5, $6, 'completed', $4, 0)
          RETURNING id, kind, original_filename, row_count, successful_rows,
                    failed_rows, status, file_hash, created_at",
     )
     .bind(import_id)
+    .bind(organization_id)
     .bind(filename)
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
@@ -285,10 +334,12 @@ async fn persist_invoices(
         })?;
         sqlx::query(
             "INSERT INTO invoices
-             (id, import_id, source_row, invoice_number, supplier_name, invoice_date, due_date, amount, currency, purchase_order)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+             (id, organization_id, import_id, source_row, invoice_number, supplier_name,
+              invoice_date, due_date, amount, currency, purchase_order)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(Uuid::new_v4())
+        .bind(organization_id)
         .bind(import_id)
         .bind(source_row)
         .bind(&record.invoice_number)
@@ -308,6 +359,7 @@ async fn persist_invoices(
 
 async fn persist_payments(
     state: &AppState,
+    organization_id: Uuid,
     filename: &str,
     mapping: &ColumnMapping,
     file_hash: &str,
@@ -320,13 +372,14 @@ async fn persist_payments(
 
     let row = sqlx::query_as::<_, ImportBatchRow>(
         "INSERT INTO import_batches
-         (id, kind, original_filename, row_count, column_mapping, file_hash,
+         (id, organization_id, kind, original_filename, row_count, column_mapping, file_hash,
           status, successful_rows, failed_rows)
-         VALUES ($1, 'payment', $2, $3, $4, $5, 'completed', $3, 0)
+         VALUES ($1, $2, 'payment', $3, $4, $5, $6, 'completed', $4, 0)
          RETURNING id, kind, original_filename, row_count, successful_rows,
                    failed_rows, status, file_hash, created_at",
     )
     .bind(import_id)
+    .bind(organization_id)
     .bind(filename)
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
@@ -340,10 +393,12 @@ async fn persist_payments(
         })?;
         sqlx::query(
             "INSERT INTO payments
-             (id, import_id, source_row, payment_reference, supplier_name, payment_date, amount, currency, invoice_reference)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+             (id, organization_id, import_id, source_row, payment_reference, supplier_name,
+              payment_date, amount, currency, invoice_reference)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(Uuid::new_v4())
+        .bind(organization_id)
         .bind(import_id)
         .bind(source_row)
         .bind(&record.payment_reference)
@@ -413,8 +468,10 @@ pub struct ImportHistoryResponse {
 )]
 pub async fn list_imports(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<ImportListQuery>,
 ) -> Result<Json<ImportHistoryResponse>, AppError> {
+    org.require("imports.read")?;
     let kind = query
         .kind
         .as_deref()
@@ -427,8 +484,9 @@ pub async fn list_imports(
 
     let total = sqlx::query_scalar::<_, i64>(
         "SELECT count(*)::bigint FROM import_batches
-         WHERE ($1::text IS NULL OR kind = $1)",
+         WHERE organization_id = $1 AND ($2::text IS NULL OR kind = $2)",
     )
+    .bind(org.organization_id)
     .bind(kind)
     .fetch_one(&state.pool)
     .await?;
@@ -437,10 +495,11 @@ pub async fn list_imports(
         "SELECT id, kind, original_filename, row_count, successful_rows,
                 failed_rows, status, file_hash, created_at
          FROM import_batches
-         WHERE ($1::text IS NULL OR kind = $1)
+         WHERE organization_id = $1 AND ($2::text IS NULL OR kind = $2)
          ORDER BY created_at DESC, id
-         LIMIT $2 OFFSET $3",
+         LIMIT $3 OFFSET $4",
     )
+    .bind(org.organization_id)
     .bind(kind)
     .bind(page_size)
     .bind(offset)

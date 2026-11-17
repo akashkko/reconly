@@ -14,15 +14,16 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>
-          Reconly is a portfolio and demonstration project, not a commercial production service. The
-          current application is a single-user CSV workspace with no authentication or
-          multi-tenancy. It is not suitable for real financial records, confidential business
-          information or personal data.
+          Reconly is a portfolio and demonstration project, not a commercial production service. It
+          is an organization-scoped reconciliation workspace. Authentication, sessions and
+          organization identity are provided by Clerk; Reconly applies its own organization
+          membership and role checks to financial data. It is not suitable for real financial
+          records, confidential business information or personal data.
         </p>
         <p>
-          <strong>Use synthetic data only.</strong> If a public demo is exposed, a no-authentication
-          deployment can allow anyone who can reach the API to read, change, export or delete its
-          data. CORS is a browser policy, not access control.
+          <strong>Use synthetic data only.</strong> Authentication limits access to signed-in
+          organization members, but it does not make the demo a production system. Do not treat any
+          upload as a confidential business record.
         </p>
       </>
     ),
@@ -53,6 +54,11 @@ const sections: LegalSection[] = [
       <ul>
         <li>CSV extension and media-type checks, a 10 MB upload limit and a 10,000-row cap.</li>
         <li>Server-side CSV validation; invalid imports persist nothing.</li>
+        <li>
+          Clerk-provided sign-in, sessions and organization identity. The API verifies Clerk session
+          tokens and scopes business data to the active organization.
+        </li>
+        <li>Organization membership roles and permission checks on administrative actions.</li>
         <li>Parameterised SQLx queries for database access.</li>
         <li>CSV export formula neutralisation for spreadsheet formula prefixes.</li>
         <li>Restricted CORS origin allow-list; wildcard origins are rejected at startup.</li>
@@ -72,7 +78,10 @@ const sections: LegalSection[] = [
     content: (
       <>
         <ul>
-          <li>No authentication, user accounts, multi-tenancy or per-user authorisation.</li>
+          <li>
+            Authentication depends on Clerk and the configured session. Reconly does not offer a
+            local password or identity provider of its own.
+          </li>
           <li>No application-level rate limiting or request throttling.</li>
           <li>No malware scanning of uploaded files; CSV is treated as untrusted input.</li>
           <li>No application-level encryption-at-rest configuration or encryption guarantee.</li>

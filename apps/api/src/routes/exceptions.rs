@@ -13,6 +13,8 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::audit::{self, AuditEvent};
+use crate::auth::context::OrgContext;
 use crate::dto::{money, InvoiceDto, MatchCriteriaDto, PaymentDto};
 use crate::error::AppError;
 use crate::AppState;
@@ -93,8 +95,10 @@ struct ExceptionListRow {
 )]
 pub async fn list_exceptions(
     State(state): State<AppState>,
+    org: OrgContext,
     Query(query): Query<ExceptionListQuery>,
 ) -> Result<Json<ExceptionListResponse>, AppError> {
+    org.require("exceptions.read")?;
     let status = parse_exception_status(query.status.as_deref())?;
     let exception_type = parse_exception_type(query.exception_type.as_deref())?;
     let supplier_pattern = query
@@ -162,6 +166,7 @@ pub async fn list_exceptions(
                 r.created_at::date
               ) <= $7)
           AND ($8::text IS NULL OR r.period_label ILIKE $8 ESCAPE '\')
+          AND e.organization_id = $9
     "#;
 
     let count_sql = format!(
@@ -179,6 +184,7 @@ pub async fn list_exceptions(
         .bind(query.date_from)
         .bind(query.date_to)
         .bind(period_pattern.as_deref())
+        .bind(org.organization_id)
         .fetch_one(&state.pool)
         .await?;
 
@@ -199,7 +205,7 @@ pub async fn list_exceptions(
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          {filter_sql}
          ORDER BY {sort}
-         LIMIT $9 OFFSET $10"
+         LIMIT $10 OFFSET $11"
     );
     let rows = sqlx::query_as::<_, ExceptionListRow>(&rows_sql)
         .bind(status.as_deref())
@@ -210,6 +216,7 @@ pub async fn list_exceptions(
         .bind(query.date_from)
         .bind(query.date_to)
         .bind(period_pattern.as_deref())
+        .bind(org.organization_id)
         .bind(page_size)
         .bind(offset)
         .fetch_all(&state.pool)
@@ -329,9 +336,11 @@ struct HistoryRow {
 )]
 pub async fn get_exception(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ExceptionDetail>, AppError> {
-    Ok(Json(load_exception(&state, id).await?))
+    org.require("exceptions.read")?;
+    Ok(Json(load_exception(&state, org.organization_id, id).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -351,19 +360,28 @@ pub struct UpdateExceptionStatusRequest {
 )]
 pub async fn update_exception_status(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
     Json(request): Json<UpdateExceptionStatusRequest>,
 ) -> Result<Json<ExceptionDetail>, AppError> {
     let target = parse_exception_status(Some(&request.status))?
         .ok_or_else(|| AppError::InvalidRequest("status is required.".to_string()))?;
+    let required_permission = match target.as_str() {
+        "resolved" => "exceptions.resolve",
+        "escalated" => "exceptions.escalate",
+        _ => "exceptions.investigate",
+    };
+    org.require(required_permission)?;
     let note = clean_optional(request.note, NOTE_LIMIT, "note")?;
     let resolution = clean_optional(request.resolution, RESOLUTION_LIMIT, "resolution")?;
 
     let mut transaction = state.pool.begin().await?;
     let (current_status, current_resolution) = sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT status, resolution FROM exceptions WHERE id = $1 FOR UPDATE",
+        "SELECT status, resolution FROM exceptions
+         WHERE id = $1 AND organization_id = $2 FOR UPDATE",
     )
     .bind(id)
+    .bind(org.organization_id)
     .fetch_optional(&mut *transaction)
     .await?
     .ok_or_else(|| AppError::NotFound("Exception was not found.".to_string()))?;
@@ -388,28 +406,56 @@ pub async fn update_exception_status(
     sqlx::query(
         "UPDATE exceptions
          SET status = $2, resolution = $3, updated_at = now()
-         WHERE id = $1",
+         WHERE id = $1 AND organization_id = $4",
     )
     .bind(id)
     .bind(&target)
     .bind(&next_resolution)
+    .bind(org.organization_id)
     .execute(&mut *transaction)
     .await?;
     sqlx::query(
         "INSERT INTO exception_history
-         (id, exception_id, from_status, to_status, note, changed_by)
-         VALUES ($1, $2, $3, $4, $5, NULL)",
+         (id, organization_id, exception_id, from_status, to_status, note, changed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(Uuid::new_v4())
+    .bind(org.organization_id)
     .bind(id)
     .bind(&current_status)
     .bind(&target)
     .bind(&note)
+    .bind(&org.clerk_user_id)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
+    let action = match target.as_str() {
+        "resolved" => "exception.resolved",
+        "escalated" => "exception.escalated",
+        _ => "exception.status_changed",
+    };
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action,
+            target_type: Some("exception"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({
+                "from_status": current_status,
+                "to_status": target,
+            }),
+            event_key: Some(format!(
+                "exception:{id}:{current_status}:{target}:{}",
+                chrono::Utc::now().timestamp_millis()
+            )),
+        },
+    )
+    .await?;
 
-    Ok(Json(load_exception(&state, id).await?))
+    Ok(Json(load_exception(&state, org.organization_id, id).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -427,46 +473,71 @@ pub struct AddExceptionNoteRequest {
 )]
 pub async fn add_exception_note(
     State(state): State<AppState>,
+    org: OrgContext,
     Path(id): Path<Uuid>,
     Json(request): Json<AddExceptionNoteRequest>,
 ) -> Result<(axum::http::StatusCode, Json<ExceptionNoteDto>), AppError> {
+    org.require("exceptions.investigate")?;
     let body = clean_required(Some(request.body), NOTE_LIMIT, "note")?;
-    let exists =
-        sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM exceptions WHERE id = $1)")
-            .bind(id)
-            .fetch_one(&state.pool)
-            .await?;
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM exceptions WHERE id = $1 AND organization_id = $2)",
+    )
+    .bind(id)
+    .bind(org.organization_id)
+    .fetch_one(&state.pool)
+    .await?;
     if !exists {
         return Err(AppError::NotFound("Exception was not found.".to_string()));
     }
     let note_id = Uuid::new_v4();
     let created_at = sqlx::query_scalar::<_, DateTime<Utc>>(
-        "INSERT INTO exception_notes (id, exception_id, body, author)
-         VALUES ($1, $2, $3, NULL)
+        "INSERT INTO exception_notes (id, organization_id, exception_id, body, author)
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING created_at",
     )
     .bind(note_id)
+    .bind(org.organization_id)
     .bind(id)
     .bind(&body)
+    .bind(&org.clerk_user_id)
     .fetch_one(&state.pool)
     .await?;
-    sqlx::query("UPDATE exceptions SET updated_at = now() WHERE id = $1")
+    sqlx::query("UPDATE exceptions SET updated_at = now() WHERE id = $1 AND organization_id = $2")
         .bind(id)
+        .bind(org.organization_id)
         .execute(&state.pool)
         .await?;
+    audit::record(
+        &state.pool,
+        &AuditEvent {
+            organization_id: org.organization_id,
+            actor_clerk_user_id: Some(&org.clerk_user_id),
+            actor_role: Some(&org.role),
+            action: "exception.note_added",
+            target_type: Some("exception"),
+            target_id: Some(&id.to_string()),
+            metadata: serde_json::json!({ "note_id": note_id }),
+            event_key: Some(format!("exception-note:{note_id}")),
+        },
+    )
+    .await?;
 
     Ok((
         axum::http::StatusCode::CREATED,
         Json(ExceptionNoteDto {
             id: note_id,
             body,
-            author: None,
+            author: Some(org.clerk_user_id),
             created_at,
         }),
     ))
 }
 
-async fn load_exception(state: &AppState, id: Uuid) -> Result<ExceptionDetail, AppError> {
+async fn load_exception(
+    state: &AppState,
+    organization_id: Uuid,
+    id: Uuid,
+) -> Result<ExceptionDetail, AppError> {
     let row = sqlx::query_as::<_, ExceptionDetailRow>(
         "SELECT e.id, e.reference, e.status, e.resolution,
                 rr.status AS exception_type, rr.explanation, rr.review_required,
@@ -480,18 +551,20 @@ async fn load_exception(state: &AppState, id: Uuid) -> Result<ExceptionDetail, A
          JOIN reconciliations r ON r.id = rr.reconciliation_id
          JOIN import_batches ib1 ON ib1.id = r.invoice_import_id
          JOIN import_batches ib2 ON ib2.id = r.payment_import_id
-         WHERE e.id = $1",
+         WHERE e.id = $1 AND e.organization_id = $2",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::NotFound("Exception was not found.".to_string()))?;
 
     let notes = sqlx::query_as::<_, NoteRow>(
         "SELECT id, body, author, created_at FROM exception_notes
-         WHERE exception_id = $1 ORDER BY created_at ASC",
+         WHERE exception_id = $1 AND organization_id = $2 ORDER BY created_at ASC",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?
     .into_iter()
@@ -506,9 +579,10 @@ async fn load_exception(state: &AppState, id: Uuid) -> Result<ExceptionDetail, A
     let history = sqlx::query_as::<_, HistoryRow>(
         "SELECT id, from_status, to_status, note, changed_by, changed_at
          FROM exception_history
-         WHERE exception_id = $1 ORDER BY changed_at ASC, id",
+         WHERE exception_id = $1 AND organization_id = $2 ORDER BY changed_at ASC, id",
     )
     .bind(id)
+    .bind(organization_id)
     .fetch_all(&state.pool)
     .await?
     .into_iter()

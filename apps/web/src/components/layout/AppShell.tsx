@@ -8,14 +8,17 @@ import {
   Plus,
   ShieldAlert,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import { AuthControls } from '@/components/auth/AuthWidgets';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { LanguageToggle, ThemeToggle } from '@/components/HeaderPreferences';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { PairedMark } from '@/components/PairedMark';
 import { Button } from '@/components/ui/button';
+import { useAppAuth } from '@/lib/auth/context';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +30,7 @@ const NAVIGATION = [
   { to: '/imports', label: 'Imports', icon: Upload },
   { to: '/reports', label: 'Reports', icon: FileBarChart2 },
   { to: '/findings', label: 'Findings', icon: FileSearch },
+  { to: '/settings/members', label: 'Members', icon: Users },
 ];
 
 function isNavigationActive(pathname: string, target: string): boolean {
@@ -45,6 +49,11 @@ function isNavigationActive(pathname: string, target: string): boolean {
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
   const { t } = useLanguage();
+  const auth = useAppAuth();
+  const permissions = auth.me?.organization?.permissions ?? [];
+  const navigation = NAVIGATION.filter(
+    (item) => item.to !== '/settings/members' || permissions.includes('members.read'),
+  );
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -58,7 +67,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav aria-label="Primary" className="mt-2 flex flex-col gap-0.5 px-3">
-        {NAVIGATION.map((item) => {
+        {navigation.map((item) => {
           const Icon = item.icon;
           const isActive = isNavigationActive(location.pathname, item.to);
           return (
@@ -94,6 +103,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const auth = useAppAuth();
   const { t } = useLanguage();
 
   useEffect(() => {
@@ -157,11 +167,14 @@ export function AppShell() {
           <div className="flex shrink-0 items-center gap-1.5">
             <LanguageToggle />
             <ThemeToggle />
+            <AuthControls />
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 py-7 sm:px-6 sm:py-9 lg:px-8">
-          <Outlet />
+          <div key={auth.orgId ?? 'no-organization'} className="contents">
+            <Outlet />
+          </div>
         </main>
 
         <SiteFooter />

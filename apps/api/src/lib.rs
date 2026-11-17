@@ -1,15 +1,22 @@
+pub mod audit;
+pub mod auth;
 pub mod config;
 pub mod db;
+
+pub const REQUIRED_MIGRATION_VERSION: i64 = 4;
 pub mod dto;
 pub mod error;
+pub mod reconcile;
 pub mod reporting;
 pub mod routes;
 
 use axum::{
-    extract::DefaultBodyLimit,
-    http::{header, HeaderValue, Method},
+    extract::{DefaultBodyLimit, Request, State},
+    http::{header, HeaderValue, Method, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::get,
-    Router,
+    Json, Router,
 };
 use sqlx::PgPool;
 use tower_http::{
@@ -45,6 +52,7 @@ pub struct AppState {
     pub max_upload_bytes: usize,
     pub max_csv_rows: usize,
     pub cors_allowed_origins: Vec<HeaderValue>,
+    pub auth: auth::AuthState,
 }
 
 #[derive(OpenApi)]
@@ -134,15 +142,59 @@ pub fn app(state: AppState) -> Router {
             Method::PUT,
             Method::DELETE,
         ])
-        .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
+        .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::AUTHORIZATION]);
     let body_limit = state.max_upload_bytes.saturating_add(1024 * 1024);
+    let docs_enabled = state.auth.docs_enabled;
 
-    Router::new()
+    let router = Router::new()
         .route("/health", get(routes::health))
         .route("/ready", get(routes::ready))
         .nest(
             "/api/v1",
             Router::new()
+                .route(
+                    "/webhooks/clerk",
+                    axum::routing::post(routes::webhooks::clerk),
+                )
+                .route("/me", get(routes::organizations::me))
+                .route(
+                    "/organizations/{clerk_org_id}/provision-owner",
+                    axum::routing::post(routes::organizations::provision_owner),
+                )
+                .route(
+                    "/organization/members",
+                    get(routes::organizations::list_members),
+                )
+                .route(
+                    "/organization/members/{id}",
+                    axum::routing::delete(routes::organizations::remove_member),
+                )
+                .route(
+                    "/organization/members/{id}/role",
+                    axum::routing::patch(routes::organizations::update_member_role),
+                )
+                .route(
+                    "/organization/invitations",
+                    get(routes::organizations::list_invitations)
+                        .post(routes::organizations::create_invitation),
+                )
+                .route(
+                    "/organization/invitations/{id}",
+                    axum::routing::delete(routes::organizations::revoke_invitation),
+                )
+                .route(
+                    "/organization/ownership/transfer",
+                    axum::routing::post(routes::organizations::transfer_ownership),
+                )
+                .route(
+                    "/organization/audit",
+                    get(routes::organizations::list_audit),
+                )
+                .route("/ops/webhooks", get(routes::ops::list_webhooks))
+                .route(
+                    "/ops/webhooks/{svix_id}/retry",
+                    axum::routing::post(routes::ops::retry_webhook),
+                )
                 .route("/analytics", get(routes::analytics::get_analytics))
                 .route("/findings", get(routes::analytics::list_findings))
                 .route("/search", get(routes::search::search))
@@ -194,10 +246,37 @@ pub fn app(state: AppState) -> Router {
                     "/reconciliations/{id}/report",
                     get(routes::reports::generate_report),
                 ),
-        )
-        .merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", ApiDoc::openapi()))
+        );
+
+    let router = if docs_enabled {
+        router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", ApiDoc::openapi()))
+    } else {
+        router
+    };
+
+    router
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            maintenance_gate,
+        ))
         .with_state(state)
+}
+
+async fn maintenance_gate(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if state.auth.maintenance && request.uri().path().starts_with("/api/v1") {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "error": {
+                    "code": "maintenance",
+                    "message": "Reconly is temporarily unavailable while it is upgraded."
+                }
+            })),
+        )
+            .into_response();
+    }
+    next.run(request).await
 }

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed revision 3 (Phase 4; not implemented; awaiting approval) |
+| Status | Accepted (Phase 4 implemented; production migration not executed) |
 | Date | 2026-11-13 |
 | Deciders | Product / Architecture |
 | Supersedes | None |

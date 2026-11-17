@@ -72,7 +72,7 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
   await expect(page.getByText(/Amount variance of 25.00/)).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Export CSV' }).click();
+  await page.getByRole('button', { name: 'Export CSV' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^reconciliation-[0-9a-f-]+\.csv$/);
   const exportPath = testInfo.outputPath('reconciliation-export.csv');
@@ -90,7 +90,7 @@ test('complete reconciliation, search, exceptions, imports, reports and comparis
   await page.goto(`/reports?run=${runId}`);
   await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible();
   const reportDownloadPromise = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Download CSV' }).click();
+  await page.getByRole('button', { name: 'Download CSV' }).click();
   const reportDownload = await reportDownloadPromise;
   const reportPath = testInfo.outputPath('report.csv');
   await reportDownload.saveAs(reportPath);
