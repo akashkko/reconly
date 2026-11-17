@@ -196,12 +196,6 @@ pub async fn provision_owner(
     Path(clerk_org_id): Path<String>,
 ) -> Result<Json<MeResponse>, AppError> {
     validate_clerk_id(&clerk_org_id, "org_")?;
-    if user.clerk_org_id.as_deref() != Some(clerk_org_id.as_str()) {
-        return Err(AppError::Forbidden {
-            code: "organization_mismatch",
-            message: "The selected Clerk organization does not match the request.".to_string(),
-        });
-    }
     let clerk = state
         .auth
         .clerk
