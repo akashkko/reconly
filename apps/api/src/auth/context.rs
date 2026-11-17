@@ -100,10 +100,40 @@ impl FromRequestParts<AppState> for OrgContext {
             });
         }
 
-        let clerk_org_id = user.clerk_org_id.clone().ok_or(AppError::Forbidden {
-            code: "organization_required",
-            message: "Select an organization before continuing.".to_string(),
-        })?;
+        let Some(clerk_org_id) = user.clerk_org_id.clone() else {
+            let memberships: Vec<(Uuid, String, Uuid, String)> = sqlx::query_as(
+                "SELECT o.id, o.clerk_org_id, m.id, m.role
+                 FROM organizations o
+                 JOIN organization_memberships m ON m.organization_id = o.id
+                 JOIN users u ON u.id = m.user_id AND u.status = 'active'
+                 WHERE m.user_id = $1 AND m.status = 'active' AND o.status = 'active'
+                 ORDER BY m.created_at
+                 LIMIT 2",
+            )
+            .bind(user.user_id)
+            .fetch_all(&state.pool)
+            .await?;
+            if memberships.len() == 1 {
+                let (organization_id, clerk_org_id, membership_id, role) =
+                    memberships.into_iter().next().expect("one membership");
+                return Ok(Self {
+                    user_id: user.user_id,
+                    clerk_user_id: user.clerk_user_id,
+                    organization_id,
+                    clerk_org_id,
+                    membership_id,
+                    permissions: permissions_for(&role)
+                        .into_iter()
+                        .map(ToOwned::to_owned)
+                        .collect(),
+                    role,
+                });
+            }
+            return Err(AppError::Forbidden {
+                code: "organization_required",
+                message: "Select an organization before continuing.".to_string(),
+            });
+        };
 
         let org: Option<(Uuid, String)> =
             sqlx::query_as("SELECT id, status FROM organizations WHERE clerk_org_id = $1")

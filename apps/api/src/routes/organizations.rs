@@ -110,7 +110,7 @@ pub async fn me(
     .fetch_one(&state.pool)
     .await?;
 
-    let organization = if let Some(clerk_org_id) = user.clerk_org_id.as_deref() {
+    let mut organization = if let Some(clerk_org_id) = user.clerk_org_id.as_deref() {
         let org: Option<(Uuid, String, String, String, Option<String>)> = sqlx::query_as(
             "SELECT o.id, o.clerk_org_id, o.name, o.status, m.role
              FROM organizations o
@@ -139,6 +139,36 @@ pub async fn me(
     } else {
         None
     };
+
+    if organization.is_none() {
+        let active: Vec<(Uuid, String, String, String, String)> = sqlx::query_as(
+            "SELECT o.id, o.clerk_org_id, o.name, o.status, m.role
+             FROM organizations o
+             JOIN organization_memberships m ON m.organization_id = o.id
+             JOIN users u ON u.id = m.user_id AND u.status = 'active'
+             WHERE m.user_id = $1 AND m.status = 'active' AND o.status = 'active'
+             ORDER BY m.created_at
+             LIMIT 2",
+        )
+        .bind(user.user_id)
+        .fetch_all(&state.pool)
+        .await?;
+        if active.len() == 1 {
+            let (id, clerk_org_id, name, status, role) =
+                active.into_iter().next().expect("one active membership");
+            organization = Some(MeOrganization {
+                id,
+                clerk_org_id,
+                name,
+                status,
+                permissions: permissions_for(&role)
+                    .into_iter()
+                    .map(ToOwned::to_owned)
+                    .collect(),
+                role: Some(role),
+            });
+        }
+    }
 
     if let (Some(session_id), Some(org)) = (user.session_id.as_deref(), organization.as_ref()) {
         if org.role.is_none() {
