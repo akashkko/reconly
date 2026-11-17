@@ -169,11 +169,15 @@ function networkError(): ApiClientError {
   );
 }
 
-async function sendRequest(path: string, init?: RequestInit): Promise<Response> {
+async function sendRequest(
+  path: string,
+  init?: RequestInit,
+  forceTokenRefresh = false,
+): Promise<Response> {
   let token: string | null = null;
   if (authTokenGetter) {
     try {
-      token = await authTokenGetter();
+      token = await authTokenGetter(forceTokenRefresh ? { skipCache: true } : undefined);
     } catch {
       token = null;
     }
@@ -220,8 +224,9 @@ async function requestWithMode<T>(
   path: string,
   init: RequestInit | undefined,
   mode: ResponseMode,
+  forceTokenRefresh = false,
 ): Promise<T> {
-  const response = await sendRequest(path, init);
+  const response = await sendRequest(path, init, forceTokenRefresh);
 
   if (mode === 'void') {
     return undefined as T;
@@ -242,8 +247,12 @@ async function requestWithMode<T>(
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  return requestWithMode<T>(path, init, 'json');
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  forceTokenRefresh = false,
+): Promise<T> {
+  return requestWithMode<T>(path, init, 'json', forceTokenRefresh);
 }
 
 async function requestVoid(path: string, init?: RequestInit): Promise<void> {
@@ -589,7 +598,7 @@ export async function compareReconciliations(input: {
 }
 
 export async function getMe(): Promise<MeResponse> {
-  return request<MeResponse>('/v1/me', { headers: JSON_HEADERS });
+  return request<MeResponse>('/v1/me', { headers: JSON_HEADERS }, true);
 }
 
 export async function provisionOwner(clerkOrgId: string): Promise<MeResponse> {
