@@ -3,6 +3,7 @@ pub mod exceptions;
 pub mod imports;
 pub mod ops;
 pub mod organizations;
+pub mod pdf_imports;
 pub mod reconciliations;
 pub mod reports;
 pub mod search;

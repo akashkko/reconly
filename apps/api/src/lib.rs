@@ -43,6 +43,8 @@ use crate::routes::exceptions::{
     ExceptionNoteDto,
 };
 use crate::routes::imports::{ImportHistoryItem, ImportHistoryResponse};
+use crate::routes::pdf_imports::PdfPreviewResponse;
+use crate::pdf::{Confidence, ExtractionMethod, PdfImportRow};
 use crate::routes::reconciliations::{ComparisonDeltas, ComparisonSide, ReconciliationComparison};
 use crate::routes::search::{
     RecordDetailResponse, RecordResultItem, SearchResponse, SearchResultItem,
@@ -79,6 +81,8 @@ pub struct AppState {
         routes::analytics::get_analytics,
         routes::analytics::list_findings,
         routes::imports::create_import,
+        routes::pdf_imports::preview_pdf_import,
+        routes::pdf_imports::confirm_pdf_import,
         routes::reconciliations::create_reconciliation,
         routes::reconciliations::list_reconciliations,
         routes::reconciliations::compare_reconciliations,
@@ -120,6 +124,10 @@ pub struct AppState {
         ExceptionHistoryDto,
         ImportHistoryItem,
         ImportHistoryResponse,
+        PdfPreviewResponse,
+        PdfImportRow,
+        Confidence,
+        ExtractionMethod,
         ImportTemplateDto,
         ComparisonSide,
         ComparisonDeltas,
@@ -132,6 +140,7 @@ pub struct AppState {
         (name = "exceptions", description = "Exception inbox and investigation workflow"),
         (name = "reports", description = "CSV, XLSX and PDF financial reports"),
         (name = "imports", description = "CSV invoice and payment imports"),
+        (name = "pdf-imports", description = "Reviewed PDF invoice and payment imports"),
         (name = "reconciliations", description = "Deterministic reconciliation runs")
     )
 )]
@@ -220,6 +229,14 @@ pub fn app(state: AppState) -> Router {
                 .route(
                     "/imports",
                     get(routes::imports::list_imports).post(routes::imports::create_import),
+                )
+                .route(
+                    "/imports/pdf/preview",
+                    axum::routing::post(routes::pdf_imports::preview_pdf_import),
+                )
+                .route(
+                    "/imports/pdf",
+                    axum::routing::post(routes::pdf_imports::confirm_pdf_import),
                 )
                 .route(
                     "/import-templates",
