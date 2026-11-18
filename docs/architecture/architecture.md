@@ -328,7 +328,7 @@ optimisation changes matching semantics. Analytics queries use the
 - No microservices, Kubernetes, queues or distributed processing.
 - No dynamic custom roles; the five fixed Phase 4 roles are the initial model.
 - No PostgreSQL row-level security in initial Phase 4.
-- No bank APIs, OCR, accounting/ERP integrations, payment execution or LLM
+- No bank APIs, accounting/ERP integrations, payment execution or LLM
   features.
 - No FX conversion; currencies must match exactly.
 - No scheduled runs, background jobs or streaming ingestion.

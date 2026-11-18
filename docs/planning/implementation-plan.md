@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Active — Phase 4 hardening |
 | Last updated | 2026-11-12 |
-| Scope | CSV invoice/payment reconciliation MVP v0.1.0 |
+| Scope | CSV/PDF invoice/payment reconciliation MVP v0.1.0 |
 | Constraints | Solo developer, 5–10 h/week, working smaller product over incomplete overengineering |
 
 ## 1. Goal
