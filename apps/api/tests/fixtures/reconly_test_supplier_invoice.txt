@@ -1,0 +1,54 @@
+NORTHSTAR INDUSTRIAL SUPPLIES SDN. BHD.
+Company No. 201901028476 (1338345-M)                                                                  TAX INVOICE
+No. 18, Jalan Teknologi 3/6, Taman Sains Selangor 1
+Kota Damansara, 47810 Petaling Jaya, Selangor, Malaysia
+Tel: +603-6142 8800 | accounts@northstar-industrial.example
+
+
+   ORIGINAL TAX INVOICE • ISSUED 5 NOVEMBER 2026
+
+
+ INVOICE TO                                                          INVOICE DETAILS
+
+ MERIDIAN FACILITIES MANAGEMENT SDN. BHD.                            Invoice No.: INV-2026-1048
+ Company No. 201701014892 (1229672-A)                                Invoice Date: 5 Nov 2026
+ Unit 12-3, Menara Vista                                             Due Date: 19 Nov 2026
+ Jalan Tun Razak, 50400 Kuala Lumpur, Malaysia                       Customer PO: MFM-PO-77821
+                                                                     Currency: MYR
+ Attn: Accounts Payable                                              Terms: 14 days
+
+
+
+   INVOICE ITEMS
+
+ Item          Description                                              Qty       Unit Price (MYR)      Amount (MYR)
+
+ NS-410        Industrial air filtration cartridge, Model AF-410        24        285.00                6,840.00
+
+ NS-225        Replacement pressure sensor, 0–10 bar                    12        190.00                2,280.00
+
+ SV-INS        On-site inspection and installation service              1         2,500.00              2,500.00
+
+
+                                                                                           Subtotal                11,620.00
+
+                                                                                        SST (8%)                       929.60
+
+                                                                                INVOICE TOTAL         MYR 12,549.60
+
+ PAYMENT INFORMATION
+
+ Bank: Maybank Berhad
+ Account Name: Northstar Industrial Supplies Sdn. Bhd.
+ Account No.: 5140 8821 6732
+ Payment reference: INV-2026-1048
+
+
+   Please quote invoice number INV-2026-1048 when making payment. For billing enquiries, contact
+   accounts@northstar-industrial.example.
+
+
+
+
+  SYNTHETIC TEST DOCUMENT • NOT A REAL TRANSACTION                                                                        Page 1
+

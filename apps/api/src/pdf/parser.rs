@@ -15,7 +15,6 @@ const INVOICE_NUMBER_LABELS: &[&str] = &[
     "inv no",
     "document number",
     "bill number",
-    "invoice",
 ];
 const INVOICE_DATE_LABELS: &[&str] = &[
     "invoice date",
@@ -374,14 +373,20 @@ fn normalize_whitespace(line: &str) -> String {
 
 fn invoice_number(lines: &[String]) -> Option<LabeledValue> {
     let labeled = labeled_value(lines, INVOICE_NUMBER_LABELS);
-    if labeled.is_some() {
-        return labeled;
+    if let Some(value) = labeled {
+        if value
+            .value
+            .chars()
+            .any(|character| character.is_ascii_digit())
+        {
+            return Some(value);
+        }
     }
     let pattern = Regex::new(r"(?i)\b(?:INV|INVOICE)[-/ ]?[A-Z0-9][A-Z0-9/-]*\b").ok()?;
     for (index, line) in lines.iter().enumerate() {
         if let Some(found) = pattern.find(line) {
             let value = found.as_str().trim().to_string();
-            if value.len() > 4 {
+            if value.len() > 4 && value.chars().any(|character| character.is_ascii_digit()) {
                 return Some(LabeledValue {
                     value,
                     _line_index: index,
@@ -444,6 +449,7 @@ fn labeled_value(lines: &[String], labels: &[&str]) -> Option<LabeledValue> {
                     character == ':'
                         || character == '#'
                         || character == '-'
+                        || character == '.'
                         || character.is_whitespace()
                 })
                 .trim()
@@ -772,6 +778,9 @@ fn is_header_or_total(line: &str) -> bool {
 mod tests {
     use super::*;
     use crate::pdf::types::ExtractionMethod;
+    use reconciliation_core::model::{
+        InvoiceRecord, PaymentRecord, ReconciliationConfig, ReconciliationStatus,
+    };
 
     fn extraction(pages: &[&str]) -> PdfExtraction {
         PdfExtraction {
@@ -797,6 +806,91 @@ mod tests {
         assert_eq!(rows[0].amount.as_deref(), Some("1200.00"));
         assert_eq!(rows[0].currency.as_deref(), Some("MYR"));
         assert_eq!(rows[0].confidence, Confidence::High);
+    }
+
+    #[test]
+    fn actual_invoice_and_payment_refs_match_after_normalisation() {
+        let invoice_text = include_str!("../../tests/fixtures/reconly_test_supplier_invoice.txt");
+        let payment_text = include_str!("../../tests/fixtures/reconly_test_payment_advice.txt");
+        let invoice = parse(PdfKind::Invoice, &extraction(&[invoice_text]))
+            .expect("invoice")
+            .remove(0);
+        let payment = parse(PdfKind::Payment, &extraction(&[payment_text]))
+            .expect("payment")
+            .remove(0);
+
+        assert_eq!(invoice.invoice_number.as_deref(), Some("INV-2026-1048"));
+        assert_eq!(invoice.amount.as_deref(), Some("12549.60"));
+        assert_eq!(invoice.currency.as_deref(), Some("MYR"));
+        assert_eq!(invoice.invoice_date.as_deref(), Some("2026-11-05"));
+        assert_eq!(payment.invoice_reference.as_deref(), Some("INV-2026-1048"));
+        assert_eq!(payment.amount.as_deref(), Some("12549.60"));
+        assert_eq!(payment.currency.as_deref(), Some("MYR"));
+        assert_eq!(payment.payment_date.as_deref(), Some("2026-11-12"));
+        assert_eq!(
+            reconciliation_core::normalize::normalize_reference(
+                invoice.invoice_number.as_deref().expect("invoice number")
+            ),
+            reconciliation_core::normalize::normalize_reference(
+                payment
+                    .invoice_reference
+                    .as_deref()
+                    .expect("payment reference")
+            )
+        );
+        assert_eq!(
+            reconciliation_core::normalize::normalize_supplier(
+                invoice.supplier_name.as_deref().expect("invoice supplier")
+            ),
+            reconciliation_core::normalize::normalize_supplier(
+                payment.supplier_name.as_deref().expect("payment supplier")
+            )
+        );
+
+        let invoice_record = InvoiceRecord {
+            invoice_number: invoice.invoice_number.expect("invoice number"),
+            supplier_name: invoice.supplier_name.expect("invoice supplier"),
+            invoice_date: NaiveDate::parse_from_str(
+                invoice.invoice_date.as_deref().expect("invoice date"),
+                "%Y-%m-%d",
+            )
+            .expect("invoice date"),
+            due_date: None,
+            amount: Decimal::from_str(invoice.amount.as_deref().expect("invoice amount"))
+                .expect("invoice amount"),
+            currency: invoice.currency.expect("invoice currency"),
+            purchase_order: None,
+            source_row: 1,
+        };
+        let payment_record = PaymentRecord {
+            payment_reference: payment.payment_reference,
+            supplier_name: payment.supplier_name.expect("payment supplier"),
+            payment_date: NaiveDate::parse_from_str(
+                payment.payment_date.as_deref().expect("payment date"),
+                "%Y-%m-%d",
+            )
+            .expect("payment date"),
+            amount: Decimal::from_str(payment.amount.as_deref().expect("payment amount"))
+                .expect("payment amount"),
+            currency: payment.currency.expect("payment currency"),
+            invoice_reference: payment.invoice_reference,
+            source_row: 1,
+        };
+        let report = reconciliation_core::engine::reconcile(
+            &[invoice_record],
+            &[payment_record],
+            &ReconciliationConfig::default(),
+        )
+        .expect("reconcile");
+        assert_eq!(report.results[0].status, ReconciliationStatus::Matched);
+    }
+
+    #[test]
+    fn parses_invoice_number_with_period_label() {
+        let text =
+            "Invoice No.: INV-2026-1048\nInvoice Date: 5 Nov 2026\nInvoice Total: MYR 12,549.60\n";
+        let rows = parse(PdfKind::Invoice, &extraction(&[text])).expect("invoice");
+        assert_eq!(rows[0].invoice_number.as_deref(), Some("INV-2026-1048"));
     }
 
     #[test]
