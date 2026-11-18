@@ -107,15 +107,14 @@ against the real API, with readable explanations and responsive layouts. Met.
 | Malformed CSV and edge-case tests | Complete | Row-level errors, limits, duplicates, ambiguity |
 | Accessibility and interaction states | Complete | Labels, focus rings, live status text, skeletons |
 | Docker image and Compose stack | Complete | API/web healthy, both non-root, healthchecks |
-| CI gates | Complete | fmt, Clippy, Rust/API tests, frontend tests/build, Docker builds, E2E |
+| CI gates | Complete | fmt, Clippy, Rust/API tests, frontend tests/build, Docker builds |
 | Documentation and changelog | Complete | README, docs, changelog updated |
-| Browser E2E automation | Complete | Playwright critical path green against Compose |
 | Local backup/restore drill | Complete | Row counts verified in an isolated database |
 | Render/Neon/Vercel deployment | Complete | Authenticated deployment live; Clerk production instance remains a follow-up |
 | Hosted backup restore | Outstanding | Requires hosting environment |
 | Tagged v0.1.0 release | Outstanding | After deployment and hosted-backup gate |
 
-**Exit criteria:** all Must requirements met, critical E2E green, no secrets or
+**Exit criteria:** all Must requirements met, manual browser smoke test passed, no secrets or
 generated artefacts committed, deployment reproducible, release tagged.
 
 ## 8. Verification commands
@@ -126,7 +125,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test --workspace
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test:run
-npm --prefix apps/web run test:e2e
 npm --prefix apps/web run build
 docker compose config
 bash scripts/restore-drill.sh

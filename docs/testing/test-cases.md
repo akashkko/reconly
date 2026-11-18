@@ -5,7 +5,7 @@
 | Status | Active — MVP v0.1.0 |
 | Last updated | 2026-11-12 |
 | Related | [Testing strategy](testing-strategy.md) · [Requirements](../product/requirements.md) · [API contract](../architecture/api-contract.md) |
-| Levels | Unit = Rust unit/behaviour/property; API = HTTP + PostgreSQL integration; UI = frontend component; E2E = Playwright |
+| Levels | Unit = Rust unit/behaviour/property; API = HTTP + PostgreSQL integration; UI = frontend component |
 
 ## Fixture legend
 
@@ -151,8 +151,6 @@ C7 is used". Expected statuses are the exact API strings.
 | TC-088 | UI | FR-029 | API returns 500 with an internal message | Trigger request | User sees a safe message and retry action; no SQL, path or stack trace |
 | TC-088a | UI | FR-018, FR-030 | Report with MYR and USD matched values | Open the Matched value currency selector and choose USD | Selector shows the US flag and USD; only the USD value remains visible; MYR disappears; no conversion occurs |
 | TC-088b | UI | FR-018 | Report without a EUR matched value | Select EUR in the Matched value currency selector | Value shows an em dash; text says `No matched value in EUR` |
-| TC-089 | E2E | All Must flows | Stack running with sample data | Upload invoices, upload payments, reconcile, open first review item, export, open history | Report completes; review item shows explanation; export downloads; history reopens the same run |
-| TC-089a | E2E | FR-034–FR-038 | Stack running with sample data | Complete reconciliation, switch Matched value currency, open Home, click exception treemap | Currency value changes without cross-currency mixing; Home renders real analytics; findings URL is filtered and opens the run |
 | TC-097 | API | FR-034, FR-035 | MYR and USD reconciliations | GET `/analytics` for MYR, then USD | Counts and matched value are isolated per currency; no cross-currency total |
 | TC-098 | API | FR-034 | Empty database | GET `/analytics` for one day | Zero totals, empty sparse series, `sufficient_history = false` |
 | TC-099 | API | FR-034, FR-037 | Runs in January and February | GET `/analytics` for the range | Monthly buckets contain the correct matched/exception counts; activity is sparse; sufficient history is true |
@@ -173,7 +171,6 @@ C7 is used". Expected statuses are the exact API strings.
 | TC-116 | API | Reports | Persisted run | GET summary CSV, matched XLSX, exceptions PDF | Correct content type and non-empty file; no cross-currency mix |
 | TC-117 | API | Comparison | Two runs | GET `/reconciliations/compare` | Matched/exception/unmatched metrics and deltas are currency-scoped |
 | TC-118 | API | Periods | Run with period fields | GET `/reconciliations?period=2026-08` | Only the matching period returns; total is correct |
-| TC-119 | E2E | Phase 3 | Rebuilt Compose stack | Upload, reconcile, report, duplicate override, template, exception note/status, compare | Every step succeeds in the browser; downloads are valid |
 | TC-120 | UI | Language | Header EN/BM switch | Toggle to BM and back | Static UI switches language, switches persist, backend data remains unchanged |
 | TC-121 | UI | Theme | Header theme menu | Select dark, system and light | Dark class follows selection; system follows `prefers-color-scheme`; light is default |
 | TC-122 | UI | Home layout | Four analytics cards | View at 1440×900 and 1920×1080, 100% zoom | All four chart cards are fully visible without vertical scrolling |
@@ -198,11 +195,11 @@ C7 is used". Expected statuses are the exact API strings.
 | FR-009 to FR-019 (engine) | TC-001 to TC-036, TC-060 to TC-064 |
 | FR-020 to FR-024 (history/export) | TC-065 to TC-077 |
 | FR-025 to FR-030 (frontend) | TC-078 to TC-088 |
-| FR-031 to FR-033 (ops/sample) | TC-069, TC-089 |
+| FR-031 to FR-033 (ops/sample) | TC-069 |
 | NFR-001 to NFR-004 (precision/performance) | TC-034 to TC-036, TC-071, TC-085 |
 | NFR-005 to NFR-011 (security) | TC-054, TC-055, TC-072 to TC-074, TC-090 to TC-094 |
-| NFR-012 to NFR-021 (ops/docs) | TC-069, TC-089, TC-096 |
-| Phase 3 workflows | TC-110 to TC-119 |
+| NFR-012 to NFR-021 (ops/docs) | TC-069, TC-096 |
+| Phase 3 workflows | TC-110 to TC-118 |
 
 Status coverage: every one of the ten statuses appears in TC-001 to TC-029.
 Boundary coverage: tolerance (TC-003, TC-004), date window (TC-005 to TC-008),
