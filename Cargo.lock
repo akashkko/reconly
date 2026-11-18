@@ -2121,6 +2121,7 @@ dependencies = [
  "printpdf",
  "rand 0.8.8",
  "reconciliation-core",
+ "regex",
  "reqwest",
  "rust_decimal",
  "rust_xlsxwriter",

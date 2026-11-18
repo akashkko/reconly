@@ -6,6 +6,7 @@ pub mod db;
 pub const REQUIRED_MIGRATION_VERSION: i64 = 5;
 pub mod dto;
 pub mod error;
+pub mod pdf;
 pub mod reconcile;
 pub mod reporting;
 pub mod routes;

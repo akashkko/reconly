@@ -22,6 +22,7 @@ image.workspace = true
 jsonwebtoken = "9"
 printpdf.workspace = true
 rand = "0.8"
+regex = "1"
 reconciliation-core = { path = "../../crates/reconciliation-core" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal.workspace = true
