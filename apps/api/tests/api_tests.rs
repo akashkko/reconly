@@ -541,6 +541,8 @@ async fn analytics_isolates_currencies_and_powers_findings_filters(pool: PgPool)
     assert_eq!(myr["matched_value"]["total"], "5200.00");
     assert_eq!(myr["activity"][0]["matched"], 1);
     assert_eq!(myr["activity"][0]["exceptions"], 1);
+    assert_eq!(myr["monthly_performance"][0]["matched_value"], "5200.00");
+    assert_eq!(myr["monthly_performance"][0]["unmatched_value"], "3100.00");
 
     let missing_exposure = myr["outstanding_exposure"]
         .as_array()
@@ -560,6 +562,8 @@ async fn analytics_isolates_currencies_and_powers_findings_filters(pool: PgPool)
     assert_eq!(usd["matched_value"]["total"], "500.00");
     assert_eq!(usd["activity"][0]["matched"], 1);
     assert_eq!(usd["activity"][0]["exceptions"], 0);
+    assert_eq!(usd["monthly_performance"][0]["matched_value"], "500.00");
+    assert_eq!(usd["monthly_performance"][0]["unmatched_value"], "0.00");
 
     let (findings_status, missing_findings) = get_json(
         &pool,
@@ -640,9 +644,13 @@ async fn analytics_buckets_monthly_performance_from_run_dates(pool: PgPool) {
     assert_eq!(monthly[0]["month"], "2026-01-01");
     assert_eq!(monthly[0]["matched"], 1);
     assert_eq!(monthly[0]["exceptions"], 1);
+    assert_eq!(monthly[0]["matched_value"], "5200.00");
+    assert_eq!(monthly[0]["unmatched_value"], "3100.00");
     assert_eq!(monthly[1]["month"], "2026-02-01");
     assert_eq!(monthly[1]["matched"], 1);
     assert_eq!(monthly[1]["exceptions"], 1);
+    assert_eq!(monthly[1]["matched_value"], "5200.00");
+    assert_eq!(monthly[1]["unmatched_value"], "3100.00");
 
     let activity = body["activity"].as_array().expect("activity");
     assert_eq!(activity.len(), 2);
