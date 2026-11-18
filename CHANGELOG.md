@@ -17,6 +17,7 @@ semantic versioning.
 - Render API, Neon PostgreSQL and Vercel frontend deployment support.
 - Vercel SPA fallback for Clerk sign-in subpaths.
 - Monthly matched and unmatched monetary values on the Home analytics card.
+- New reconciliation auto-detects CSV/PDF per side, supports bulk Import all/duplicates, removes attached files, and warns before leaving with unsaved imports.
 - Reviewed PDF invoice/payment import with Poppler text extraction and
   self-hosted Tesseract OCR fallback, preview/confirm endpoints and migration
   0005 source metadata in both Imports and New reconciliation.

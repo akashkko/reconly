@@ -1,13 +1,13 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Play } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FileMappingCard } from '@/components/FileMappingCard';
-import { PdfImportCard } from '@/components/PdfImportCard';
+import { AutoImportCard } from '@/components/AutoImportCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCsvImport } from '@/hooks/useCsvImport';
+import { usePdfImport } from '@/hooks/usePdfImport';
 import { createReconciliation, getValidationErrors } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -36,41 +36,6 @@ function ImportSummary({ label, batch }: { label: string; batch: ImportBatch | n
   );
 }
 
-function ImportSourceToggle({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: 'csv' | 'pdf';
-  onChange: (value: 'csv' | 'pdf') => void;
-}) {
-  const { t } = useLanguage();
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex gap-1 rounded-md border border-border bg-card p-1"
-    >
-      {(['csv', 'pdf'] as const).map((source) => (
-        <button
-          key={source}
-          type="button"
-          onClick={() => onChange(source)}
-          className={cn(
-            'rounded px-2.5 py-1 text-[11px] font-medium uppercase transition-colors',
-            value === source
-              ? 'bg-secondary text-foreground'
-              : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {source === 'csv' ? t('CSV') : t('PDF')}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function ValidationErrors({ errors }: { errors: ApiErrorDetail[] }) {
   const { t } = useLanguage();
   if (errors.length === 0) {
@@ -94,10 +59,13 @@ export function NewReconciliationPage() {
   const { t } = useLanguage();
   const invoice = useCsvImport('invoice');
   const payment = useCsvImport('payment');
+  const invoicePdf = usePdfImport('invoice');
+  const paymentPdf = usePdfImport('payment');
   const [invoiceSource, setInvoiceSource] = useState<'csv' | 'pdf'>('csv');
   const [paymentSource, setPaymentSource] = useState<'csv' | 'pdf'>('csv');
-  const [pdfInvoiceBatch, setPdfInvoiceBatch] = useState<ImportBatch | null>(null);
-  const [pdfPaymentBatch, setPdfPaymentBatch] = useState<ImportBatch | null>(null);
+  const [invoiceFileError, setInvoiceFileError] = useState('');
+  const [paymentFileError, setPaymentFileError] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [dateWindow, setDateWindow] = useState('7');
   const [amountTolerance, setAmountTolerance] = useState('0.00');
@@ -105,13 +73,129 @@ export function NewReconciliationPage() {
   const [periodStart, setPeriodStart] = useState('');
   const [periodEnd, setPeriodEnd] = useState('');
   const [runState, setRunState] = useState<RunState>({ running: false, error: '', errors: [] });
+  const allowLeave = useRef(false);
 
+  const invoiceFile = invoiceSource === 'pdf' ? invoicePdf.file : invoice.file;
+  const paymentFile = paymentSource === 'pdf' ? paymentPdf.file : payment.file;
   const invoiceBatch =
-    invoiceSource === 'csv' ? invoice.upload.batch : pdfInvoiceBatch;
+    invoiceSource === 'csv' ? invoice.upload.batch : invoicePdf.upload.batch;
   const paymentBatch =
-    paymentSource === 'csv' ? payment.upload.batch : pdfPaymentBatch;
+    paymentSource === 'csv' ? payment.upload.batch : paymentPdf.upload.batch;
   const importsReady = invoiceBatch !== null && paymentBatch !== null;
+  const hasDraft = Boolean(invoiceFile || paymentFile || invoiceBatch || paymentBatch);
 
+  useEffect(() => {
+    if (!hasDraft) {
+      return;
+    }
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [hasDraft]);
+
+  useEffect(() => {
+    if (!hasDraft) {
+      return;
+    }
+    const handler = (event: MouseEvent) => {
+      if (allowLeave.current) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest('a');
+      if (!anchor || anchor.target === '_blank') {
+        return;
+      }
+      const href = anchor.getAttribute('href');
+      if (!href || href.startsWith('#') || href.startsWith('http')) {
+        return;
+      }
+      const nextUrl = new URL(href, window.location.href);
+      if (nextUrl.pathname === window.location.pathname) {
+        return;
+      }
+      if (!window.confirm(t('You have unsaved changes. Leave this reconciliation setup?'))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('click', handler, true);
+    return () => document.removeEventListener('click', handler, true);
+  }, [hasDraft, t]);
+
+  const selectDocument = (side: 'invoice' | 'payment', file: File | null) => {
+    const clearError = side === 'invoice' ? setInvoiceFileError : setPaymentFileError;
+    const csvImporter = side === 'invoice' ? invoice : payment;
+    const pdfImporter = side === 'invoice' ? invoicePdf : paymentPdf;
+    clearError('');
+    if (!file) {
+      void csvImporter.selectFile(null);
+      void pdfImporter.selectFile(null);
+      return;
+    }
+    const lower = file.name.toLowerCase();
+    const source = lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.csv') ? 'csv' : null;
+    if (!source) {
+      clearError(t('Choose a CSV or PDF file.'));
+      return;
+    }
+    if (side === 'invoice') {
+      setInvoiceSource(source);
+    } else {
+      setPaymentSource(source);
+    }
+    if (source === 'pdf') {
+      void csvImporter.selectFile(null);
+      void pdfImporter.selectFile(file);
+    } else {
+      void pdfImporter.selectFile(null);
+      void csvImporter.selectFile(file);
+    }
+  };
+
+  const sideCanImport = (
+    source: 'csv' | 'pdf',
+    csvImporter: ReturnType<typeof useCsvImport>,
+    pdfImporter: ReturnType<typeof usePdfImport>,
+  ) => {
+    if (source === 'csv') {
+      return Boolean(csvImporter.file) && csvImporter.headers.length > 0;
+    }
+    return Boolean(pdfImporter.file) &&
+      (pdfImporter.upload.status === 'ready' ||
+        pdfImporter.upload.status === 'confirmed');
+  };
+
+  const canImportAll =
+    sideCanImport(invoiceSource, invoice, invoicePdf) &&
+    sideCanImport(paymentSource, payment, paymentPdf);
+
+  async function importAll(forceDuplicate: boolean) {
+    if (!canImportAll) {
+      return;
+    }
+    setBulkBusy(true);
+    const actions: Array<Promise<void>> = [];
+    if (invoiceSource === 'csv') {
+      if (!invoice.upload.batch) {
+        actions.push(invoice.uploadImport(forceDuplicate));
+      }
+    } else if (!invoicePdf.upload.batch && invoicePdf.upload.status === 'ready') {
+      actions.push(invoicePdf.confirm(forceDuplicate));
+    }
+    if (paymentSource === 'csv') {
+      if (!payment.upload.batch) {
+        actions.push(payment.uploadImport(forceDuplicate));
+      }
+    } else if (!paymentPdf.upload.batch && paymentPdf.upload.status === 'ready') {
+      actions.push(paymentPdf.confirm(forceDuplicate));
+    }
+    await Promise.all(actions);
+    setBulkBusy(false);
+  }
   async function handleRun(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -162,6 +246,7 @@ export function NewReconciliationPage() {
         period_start: periodStart || undefined,
         period_end: periodEnd || undefined,
       });
+      allowLeave.current = true;
       navigate(`/reconciliations/${detail.id}`);
     } catch (error) {
       setRunState({
@@ -234,100 +319,31 @@ export function NewReconciliationPage() {
         <>
           <p className="text-[12px] leading-relaxed text-muted-foreground">
             {t(
-              'Both files are uploaded as CSV or reviewed PDF imports. Required CSV columns are mapped automatically when header names are recognised.',
+              'Drop an invoice document and a payment document. CSV or PDF is detected automatically; PDF fields can be reviewed before import.',
             )}
           </p>
 
           <div className="grid gap-5 xl:grid-cols-2">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Invoice source')}
-                </span>
-                <ImportSourceToggle
-                  label={t('Invoice source')}
-                  value={invoiceSource}
-                  onChange={(source) => {
-                    setInvoiceSource(source);
-                    setPdfInvoiceBatch(null);
-                  }}
-                />
-              </div>
-              {invoiceSource === 'csv' ? (
-                <FileMappingCard
-                  kind="invoice"
-                  title={t('Supplier invoices')}
-                  description={t(
-                    'Required: invoice number, supplier, invoice date, amount and currency.',
-                  )}
-                  file={invoice.file}
-                  headers={invoice.headers}
-                  mapping={invoice.mapping}
-                  dateFormat={invoice.dateFormat}
-                  parseError={invoice.parseError}
-                  reading={invoice.reading}
-                  upload={invoice.upload}
-                  onFileSelected={(file) => {
-                    void invoice.selectFile(file);
-                  }}
-                  onMappingChange={invoice.changeMapping}
-                  onDateFormatChange={invoice.setDateFormat}
-                  onUpload={() => {
-                    void invoice.uploadImport();
-                  }}
-                  onForceUpload={() => {
-                    void invoice.uploadImport(true);
-                  }}
-                />
-              ) : (
-                <PdfImportCard kind="invoice" onImported={setPdfInvoiceBatch} />
-              )}
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Payment source')}
-                </span>
-                <ImportSourceToggle
-                  label={t('Payment source')}
-                  value={paymentSource}
-                  onChange={(source) => {
-                    setPaymentSource(source);
-                    setPdfPaymentBatch(null);
-                  }}
-                />
-              </div>
-              {paymentSource === 'csv' ? (
-                <FileMappingCard
-                  kind="payment"
-                  title={t('Payments')}
-                  description={t(
-                    'Required: supplier, payment date, amount and currency. Invoice reference improves matching.',
-                  )}
-                  file={payment.file}
-                  headers={payment.headers}
-                  mapping={payment.mapping}
-                  dateFormat={payment.dateFormat}
-                  parseError={payment.parseError}
-                  reading={payment.reading}
-                  upload={payment.upload}
-                  onFileSelected={(file) => {
-                    void payment.selectFile(file);
-                  }}
-                  onMappingChange={payment.changeMapping}
-                  onDateFormatChange={payment.setDateFormat}
-                  onUpload={() => {
-                    void payment.uploadImport();
-                  }}
-                  onForceUpload={() => {
-                    void payment.uploadImport(true);
-                  }}
-                />
-              ) : (
-                <PdfImportCard kind="payment" onImported={setPdfPaymentBatch} />
-              )}
-            </div>
+            <AutoImportCard
+              kind="invoice"
+              label={t('Invoice document')}
+              source={invoiceSource}
+              file={invoiceFile}
+              error={invoiceFileError}
+              csv={invoice}
+              pdf={invoicePdf}
+              onFileSelected={(file) => selectDocument('invoice', file)}
+            />
+            <AutoImportCard
+              kind="payment"
+              label={t('Payment document')}
+              source={paymentSource}
+              file={paymentFile}
+              error={paymentFileError}
+              csv={payment}
+              pdf={paymentPdf}
+              onFileSelected={(file) => selectDocument('payment', file)}
+            />
           </div>
 
           <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -339,14 +355,34 @@ export function NewReconciliationPage() {
                 </span>
               ) : (
                 <span className="text-muted-foreground">
-                  {t('Upload both imports to continue to the matching settings.')}
+                  {t('Import both documents to continue to the matching settings.')}
                 </span>
               )}
             </div>
-            <Button onClick={() => setStep(2)} disabled={!importsReady}>
-              {t('Continue')}
-              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => void importAll(true)}
+                disabled={!canImportAll || bulkBusy}
+                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                {t('Import all duplicates')}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void importAll(false)}
+                disabled={!canImportAll || bulkBusy}
+              >
+                {bulkBusy ? (
+                  <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                ) : null}
+                {t('Import all')}
+              </Button>
+              <Button onClick={() => setStep(2)} disabled={!importsReady}>
+                {t('Continue')}
+                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
         </>
       ) : (

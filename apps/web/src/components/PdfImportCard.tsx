@@ -86,12 +86,17 @@ function fieldClass(
 export function PdfImportCard({
   kind,
   onImported,
+  controller,
+  hideFilePicker = false,
 }: {
   kind: ImportKind;
   onImported?: (batch: ImportBatch) => void;
+  controller?: ReturnType<typeof usePdfImport>;
+  hideFilePicker?: boolean;
 }) {
   const { t } = useLanguage();
-  const importer = usePdfImport(kind);
+  const internalImporter = usePdfImport(kind);
+  const importer = controller ?? internalImporter;
   const [dragging, setDragging] = useState(false);
   const inputId = useId();
   const fields = kind === 'invoice' ? INVOICE_FIELDS : PAYMENT_FIELDS;
@@ -123,25 +128,26 @@ export function PdfImportCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-5">
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            const dropped = event.dataTransfer.files[0] ?? null;
-            if (dropped) {
-              void importer.selectFile(dropped);
-            }
-          }}
-          className={cn(
-            'rounded-md border border-dashed p-4 transition-colors focus-within:ring-2 focus-within:ring-ring/20',
-            dragging ? 'border-primary bg-accent/60' : 'border-input bg-secondary/30',
-          )}
-        >
+        {!hideFilePicker ? (
+          <div
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              const dropped = event.dataTransfer.files[0] ?? null;
+              if (dropped) {
+                void importer.selectFile(dropped);
+              }
+            }}
+            className={cn(
+              'rounded-md border border-dashed p-4 transition-colors focus-within:ring-2 focus-within:ring-ring/20',
+              dragging ? 'border-primary bg-accent/60' : 'border-input bg-secondary/30',
+            )}
+          >
           <input
             id={inputId}
             type="file"
@@ -178,16 +184,29 @@ export function PdfImportCard({
                   </p>
                 </>
               )}
-              <label
-                htmlFor={inputId}
-                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
-              >
-                <Upload aria-hidden="true" className="h-3.5 w-3.5" />
-                {importer.file ? t('Replace file') : t('Browse files')}
-              </label>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <label
+                  htmlFor={inputId}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
+                >
+                  <Upload aria-hidden="true" className="h-3.5 w-3.5" />
+                  {importer.file ? t('Replace file') : t('Browse files')}
+                </label>
+                {importer.file ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-destructive/30 bg-card text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => void importer.selectFile(null)}
+                  >
+                    {t('Remove attached')}
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>
+        ) : null}
 
         {importer.upload.status === 'previewing' ? (
           <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/20 p-3 text-[12px] text-muted-foreground">
