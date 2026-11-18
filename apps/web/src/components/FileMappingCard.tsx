@@ -27,6 +27,7 @@ interface FileMappingCardProps {
   onDateFormatChange: (value: string) => void;
   onUpload: () => void;
   onForceUpload?: () => void;
+  hideFilePicker?: boolean;
 }
 
 function formatFileSize(bytes: number): string {
@@ -55,6 +56,7 @@ export function FileMappingCard({
   onDateFormatChange,
   onUpload,
   onForceUpload,
+  hideFilePicker = false,
 }: FileMappingCardProps) {
   const { t } = useLanguage();
   const [dragging, setDragging] = useState(false);
@@ -86,25 +88,26 @@ export function FileMappingCard({
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col gap-5">
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            const dropped = event.dataTransfer.files[0] ?? null;
-            if (dropped) {
-              onFileSelected(dropped);
-            }
-          }}
-          className={cn(
-            'rounded-md border border-dashed p-4 transition-colors focus-within:ring-2 focus-within:ring-ring/20',
-            dragging ? 'border-primary bg-accent/60' : 'border-input bg-secondary/30',
-          )}
-        >
+        {!hideFilePicker ? (
+          <div
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              const dropped = event.dataTransfer.files[0] ?? null;
+              if (dropped) {
+                onFileSelected(dropped);
+              }
+            }}
+            className={cn(
+              'rounded-md border border-dashed p-4 transition-colors focus-within:ring-2 focus-within:ring-ring/20',
+              dragging ? 'border-primary bg-accent/60' : 'border-input bg-secondary/30',
+            )}
+          >
           <input
             id={inputId}
             type="file"
@@ -142,16 +145,29 @@ export function FileMappingCard({
                   </p>
                 </>
               )}
-              <label
-                htmlFor={inputId}
-                className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
-              >
-                <Upload aria-hidden="true" className="h-3.5 w-3.5" />
-                {file ? t('Replace file') : t('Browse files')}
-              </label>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <label
+                  htmlFor={inputId}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
+                >
+                  <Upload aria-hidden="true" className="h-3.5 w-3.5" />
+                  {file ? t('Replace file') : t('Browse files')}
+                </label>
+                {file ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-destructive/30 bg-card text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => onFileSelected(null)}
+                  >
+                    {t('Remove attached')}
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
         </div>
+        ) : null}
 
         {parseError ? (
           <p className="rounded-md border border-destructive/20 bg-destructive/5 p-3 text-[12px] text-destructive">
