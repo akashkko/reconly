@@ -599,17 +599,32 @@ fn month_number(value: &str) -> Option<u32> {
 }
 
 fn amount_from_labels(lines: &[String], labels: &[&str]) -> Option<(String, Confidence)> {
-    let value = labeled_value(lines, labels)?;
-    parse_amount(&value.value).map(|amount| {
-        (
-            amount,
-            if value.explicit {
-                Confidence::High
-            } else {
-                Confidence::Medium
-            },
-        )
-    })
+    for line in lines {
+        for label in labels {
+            let Some(value) = value_on_line(line, label) else {
+                continue;
+            };
+            if let Some(amount) = parse_amount(&value) {
+                return Some((amount, Confidence::High));
+            }
+        }
+    }
+    None
+}
+
+fn value_on_line(line: &str, label: &str) -> Option<String> {
+    let lower = line.to_ascii_lowercase();
+    let position = lower.find(label)?;
+    if position != 0 || !is_word_boundary(&lower, position, label.len()) {
+        return None;
+    }
+    let value = line[position + label.len()..]
+        .trim_start_matches(|character: char| {
+            character == ':' || character == '#' || character == '-' || character.is_whitespace()
+        })
+        .trim()
+        .to_string();
+    (!value.is_empty()).then_some(value)
 }
 
 fn amount_in_text(text: &str) -> Option<(String, Option<String>, Confidence, Option<String>)> {
@@ -619,14 +634,33 @@ fn amount_in_text(text: &str) -> Option<(String, Option<String>, Confidence, Opt
 }
 
 fn parse_amount(value: &str) -> Option<String> {
-    let regex = Regex::new(
-        r"(?i)(?:MYR|USD|EUR|INR|GBP|RM|US\$|S\$|[$€£₹])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
+    let currency_amount = Regex::new(
+        r"(?i)(?:\b(?:MYR|USD|EUR|INR|GBP|RM|US\$|S\$)\b|[\p{Sc}])\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
     )
     .ok()?;
+    if let Some(amount) = max_amount(currency_amount.captures_iter(value)) {
+        return Some(amount);
+    }
+
+    let decimal_amount = Regex::new(r"\b([0-9][0-9,]*\.[0-9]{2})\b").ok()?;
+    if let Some(amount) = max_amount(decimal_amount.captures_iter(value)) {
+        return Some(amount);
+    }
+
+    let single_amount = Regex::new(r"^\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*$").ok()?;
+    if let Some(captures) = single_amount.captures(value) {
+        return amount_from_capture(&captures);
+    }
+
+    None
+}
+
+fn max_amount<'a>(captures: impl Iterator<Item = regex::Captures<'a>>) -> Option<String> {
     let mut best: Option<Decimal> = None;
-    for captures in regex.captures_iter(value) {
-        let raw = captures.get(1)?.as_str().replace(',', "");
-        let Ok(amount) = Decimal::from_str(&raw) else {
+    for captures in captures {
+        let Some(amount) =
+            amount_from_capture(&captures).and_then(|value| Decimal::from_str(&value).ok())
+        else {
             continue;
         };
         if amount <= Decimal::ZERO {
@@ -639,6 +673,13 @@ fn parse_amount(value: &str) -> Option<String> {
     best.map(|amount| format!("{:.2}", amount.normalize()))
 }
 
+fn amount_from_capture(captures: &regex::Captures<'_>) -> Option<String> {
+    let raw = captures.get(1)?.as_str().replace(',', "");
+    Decimal::from_str(&raw)
+        .ok()
+        .filter(|amount| *amount > Decimal::ZERO)
+        .map(|amount| format!("{:.2}", amount.normalize()))
+}
 fn currency_from_text(text: &str) -> Option<(String, Confidence, Option<String>)> {
     let upper = text.to_ascii_uppercase();
     for currency in ["MYR", "USD", "EUR", "INR", "GBP"] {
@@ -692,7 +733,18 @@ fn reference_in_text(text: &str, labels: &[&str], fallback: &str) -> Option<Stri
         &text.lines().map(normalize_whitespace).collect::<Vec<_>>(),
         labels,
     ) {
-        return Some(value.value);
+        return value
+            .value
+            .split_whitespace()
+            .next()
+            .map(|token| {
+                token
+                    .trim_matches(|character: char| {
+                        matches!(character, ':' | ',' | ';' | '(' | ')' | '[' | ']')
+                    })
+                    .to_string()
+            })
+            .filter(|token| !token.is_empty());
     }
     Regex::new(fallback)
         .ok()?
@@ -765,6 +817,29 @@ mod tests {
         assert_eq!(rows[0].payment_reference.as_deref(), Some("PAY-2001"));
         assert_eq!(rows[0].invoice_reference.as_deref(), Some("INV-1001"));
         assert_eq!(rows[1].amount.as_deref(), Some("3100.00"));
+    }
+
+    #[test]
+    fn payment_advice_full_layout_uses_transferred_amount() {
+        let text = "NORTHSTAR INDUSTRIAL SUPPLIES SDN. BHD.\nCompany No. 201901028476 (1338345-M) PAYMENT ADVICE\nNo. 18, Jalan Teknologi 3/6, Taman Sains Selangor 1\nKota Damansara, 47810 Petaling Jaya, Selangor, Malaysia\nTel: +603-6142 8800 | accounts@northstar-industrial.example\n\nTRANSFER CONFIRMATION - 12 NOVEMBER 2026\n\nPAYMENT STATUS: SUCCESSFUL\nTRANSFER COMPLETED\nPayer-side transfer record MYR 12,549.60\n\nPAYMENT DETAILS BENEFICIARY DETAILS\nPayer: Meridian Facilities Management Sdn. Bhd. Payee: Northstar Industrial Supplies Sdn. Bhd.\nCompany No.: 201701014892 (1229672-A) Bank: Maybank Berhad\nPayment date: 12 Nov 2026 Account: **** **** 6732\nTime: 10:42:18 MYT Beneficiary reference: INV-2026-1048\nPayment reference: MFM-TRX-261112-0842 Amount transferred: MYR 12,549.60\nInvoice reference: INV-2026-1048 Status: Successful\nMethod: DuitNow / IBG transfer\nCurrency: MYR\n\nPAYMENT ALLOCATION\nInvoice Number Invoice Date Amount Paid (MYR) Outstanding (MYR)\nINV-2026-1048 5 Nov 2026 12,549.60 0.00\n\nRemittance note\nPayment is allocated in full against supplier invoice INV-2026-1048.\nPage 1\n";
+        let rows = parse(PdfKind::Payment, &extraction(&[text])).expect("payment advice");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].amount.as_deref(), Some("12549.60"));
+        assert_eq!(rows[0].currency.as_deref(), Some("MYR"));
+        assert_eq!(
+            rows[0].payment_reference.as_deref(),
+            Some("MFM-TRX-261112-0842")
+        );
+        assert_eq!(rows[0].invoice_reference.as_deref(), Some("INV-2026-1048"));
+    }
+
+    #[test]
+    fn payment_advice_uses_amount_not_invoice_year() {
+        let text = "NORTHSTAR INDUSTRIAL SUPPLIES SDN. BHD.\nPayment date: 12 Nov 2026\nAmount transferred: MYR 12,549.60\nInvoice reference: INV-2026-1048\nAmount Paid (MYR)\n12,549.60\n";
+        let rows = parse(PdfKind::Payment, &extraction(&[text])).expect("payment advice");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].amount.as_deref(), Some("12549.60"));
+        assert_eq!(rows[0].currency.as_deref(), Some("MYR"));
     }
 
     #[test]
