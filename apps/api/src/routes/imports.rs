@@ -317,7 +317,8 @@ async fn persist_invoices(
           status, successful_rows, failed_rows)
          VALUES ($1, $2, 'invoice', $3, $4, $5, $6, 'completed', $4, 0)
          RETURNING id, kind, original_filename, row_count, successful_rows,
-                   failed_rows, status, file_hash, created_at",
+                   failed_rows, status, file_hash, source_format, extraction_method,
+                   source_page_count, created_at",
     )
     .bind(import_id)
     .bind(organization_id)
@@ -376,7 +377,8 @@ async fn persist_payments(
           status, successful_rows, failed_rows)
          VALUES ($1, $2, 'payment', $3, $4, $5, $6, 'completed', $4, 0)
          RETURNING id, kind, original_filename, row_count, successful_rows,
-                   failed_rows, status, file_hash, created_at",
+                   failed_rows, status, file_hash, source_format, extraction_method,
+                   source_page_count, created_at",
     )
     .bind(import_id)
     .bind(organization_id)
@@ -426,6 +428,9 @@ impl From<ImportBatchRow> for ImportResponse {
             failed_rows: row.failed_rows,
             status: row.status,
             file_hash: row.file_hash,
+            source_format: row.source_format,
+            extraction_method: row.extraction_method,
+            source_page_count: row.source_page_count,
             created_at: row.created_at,
         }
     }
@@ -448,6 +453,9 @@ pub struct ImportHistoryItem {
     pub successful_rows: i32,
     pub failed_rows: i32,
     pub status: String,
+    pub source_format: String,
+    pub extraction_method: Option<String>,
+    pub source_page_count: Option<i32>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -493,7 +501,8 @@ pub async fn list_imports(
 
     let rows = sqlx::query_as::<_, ImportBatchRow>(
         "SELECT id, kind, original_filename, row_count, successful_rows,
-                failed_rows, status, file_hash, created_at
+                failed_rows, status, file_hash, source_format, extraction_method,
+                source_page_count, created_at
          FROM import_batches
          WHERE organization_id = $1 AND ($2::text IS NULL OR kind = $2)
          ORDER BY created_at DESC, id
@@ -517,6 +526,9 @@ pub async fn list_imports(
                 successful_rows: row.successful_rows,
                 failed_rows: row.failed_rows,
                 status: row.status,
+                source_format: row.source_format,
+                extraction_method: row.extraction_method,
+                source_page_count: row.source_page_count,
                 created_at: row.created_at,
             })
             .collect(),

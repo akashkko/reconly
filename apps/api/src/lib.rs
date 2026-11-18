@@ -3,7 +3,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 
-pub const REQUIRED_MIGRATION_VERSION: i64 = 4;
+pub const REQUIRED_MIGRATION_VERSION: i64 = 5;
 pub mod dto;
 pub mod error;
 pub mod reconcile;

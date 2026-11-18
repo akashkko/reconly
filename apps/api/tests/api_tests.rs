@@ -137,6 +137,30 @@ async fn health_returns_ok(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn import_history_exposes_csv_source_metadata(pool: PgPool) {
+    let (status, invoice) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(status, StatusCode::CREATED, "body: {invoice}");
+    assert_eq!(invoice["source_format"], "csv");
+    assert!(invoice["extraction_method"].is_null());
+    assert!(invoice["source_page_count"].is_null());
+
+    let response = app(test_state(pool, 1_000))
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/imports")
+                .header(header::ACCEPT, "application/json")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let history = response_json(response).await;
+    assert_eq!(history["items"][0]["source_format"], "csv");
+    assert!(history["items"][0]["extraction_method"].is_null());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn invoice_upload_persists_validated_records(pool: PgPool) {
     let (status, body) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
 
