@@ -447,6 +447,14 @@ const MALAY: Record<string, string> = {
   'Upload a CSV from the Upload tab to start building import history.': 'Muat naik CSV dari tab Muat Naik untuk mula membina sejarah import.',
   'Upload a file': 'Muat naik fail',
   'Upload and map': 'Muat naik dan petakan',
+  'Upload and review': 'Muat naik dan semak',
+  'Invoice source': 'Sumber invois',
+  'Payment source': 'Sumber pembayaran',
+  'Both files are uploaded as CSV or reviewed PDF imports. Required CSV columns are mapped automatically when header names are recognised.':
+    'Kedua-dua fail dimuat naik sebagai CSV atau import PDF yang disemak. Lajur CSV yang diperlukan dipetakan secara automatik apabila nama tajuk dikenali.',
+  'Bring in invoice and payment files, review the data, then run a deterministic match.':
+    'Bawa masuk fail invois dan pembayaran, semak data, kemudian jalankan padanan deterministik.',
+  'Upload both imports before running.': 'Muat naik kedua-dua import sebelum menjalankan.',
   'Upload both CSV imports before running.': 'Muat naik kedua-dua import CSV sebelum menjalankan.',
   'Upload both imports to continue to the matching settings.': 'Muat naik kedua-dua import untuk meneruskan tetapan padanan.',
   'Upload invoice and payment CSVs, reuse column mappings and inspect every import before it feeds a reconciliation.': 'Muat naik CSV invois dan pembayaran, guna semula pemetaan lajur dan semak setiap import sebelum ia digunakan untuk rekonsiliasi.',

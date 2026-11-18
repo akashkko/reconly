@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, Play } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileMappingCard } from '@/components/FileMappingCard';
+import { PdfImportCard } from '@/components/PdfImportCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,41 @@ function ImportSummary({ label, batch }: { label: string; batch: ImportBatch | n
   );
 }
 
+function ImportSourceToggle({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: 'csv' | 'pdf';
+  onChange: (value: 'csv' | 'pdf') => void;
+}) {
+  const { t } = useLanguage();
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex gap-1 rounded-md border border-border bg-card p-1"
+    >
+      {(['csv', 'pdf'] as const).map((source) => (
+        <button
+          key={source}
+          type="button"
+          onClick={() => onChange(source)}
+          className={cn(
+            'rounded px-2.5 py-1 text-[11px] font-medium uppercase transition-colors',
+            value === source
+              ? 'bg-secondary text-foreground'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {source === 'csv' ? t('CSV') : t('PDF')}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ValidationErrors({ errors }: { errors: ApiErrorDetail[] }) {
   const { t } = useLanguage();
   if (errors.length === 0) {
@@ -58,6 +94,10 @@ export function NewReconciliationPage() {
   const { t } = useLanguage();
   const invoice = useCsvImport('invoice');
   const payment = useCsvImport('payment');
+  const [invoiceSource, setInvoiceSource] = useState<'csv' | 'pdf'>('csv');
+  const [paymentSource, setPaymentSource] = useState<'csv' | 'pdf'>('csv');
+  const [pdfInvoiceBatch, setPdfInvoiceBatch] = useState<ImportBatch | null>(null);
+  const [pdfPaymentBatch, setPdfPaymentBatch] = useState<ImportBatch | null>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [dateWindow, setDateWindow] = useState('7');
   const [amountTolerance, setAmountTolerance] = useState('0.00');
@@ -66,8 +106,10 @@ export function NewReconciliationPage() {
   const [periodEnd, setPeriodEnd] = useState('');
   const [runState, setRunState] = useState<RunState>({ running: false, error: '', errors: [] });
 
-  const invoiceBatch = invoice.upload.batch;
-  const paymentBatch = payment.upload.batch;
+  const invoiceBatch =
+    invoiceSource === 'csv' ? invoice.upload.batch : pdfInvoiceBatch;
+  const paymentBatch =
+    paymentSource === 'csv' ? payment.upload.batch : pdfPaymentBatch;
   const importsReady = invoiceBatch !== null && paymentBatch !== null;
 
   async function handleRun(event: FormEvent<HTMLFormElement>) {
@@ -75,7 +117,7 @@ export function NewReconciliationPage() {
 
     if (!invoiceBatch || !paymentBatch) {
       setStep(1);
-      setRunState({ running: false, error: t('Upload both CSV imports before running.'), errors: [] });
+      setRunState({ running: false, error: t('Upload both imports before running.'), errors: [] });
       return;
     }
 
@@ -139,7 +181,7 @@ export function NewReconciliationPage() {
         </h1>
         <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
           {t(
-            'Bring in an invoice export and a payment export, confirm the columns, then run a deterministic match.',
+            'Bring in invoice and payment files, review the data, then run a deterministic match.',
           )}
         </p>
       </div>
@@ -162,7 +204,7 @@ export function NewReconciliationPage() {
               step === 1 ? 'text-foreground' : 'text-muted-foreground',
             )}
           >
-            {t('Upload and map')}
+            {t('Upload and review')}
           </span>
         </li>
         <li aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -192,62 +234,100 @@ export function NewReconciliationPage() {
         <>
           <p className="text-[12px] leading-relaxed text-muted-foreground">
             {t(
-              'Both files are validated by the API before you continue. Required columns are mapped automatically when header names are recognised.',
+              'Both files are uploaded as CSV or reviewed PDF imports. Required CSV columns are mapped automatically when header names are recognised.',
             )}
           </p>
 
           <div className="grid gap-5 xl:grid-cols-2">
-            <FileMappingCard
-              kind="invoice"
-              title={t('Supplier invoices')}
-              description={t(
-                'Required: invoice number, supplier, invoice date, amount and currency.',
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                  {t('Invoice source')}
+                </span>
+                <ImportSourceToggle
+                  label={t('Invoice source')}
+                  value={invoiceSource}
+                  onChange={(source) => {
+                    setInvoiceSource(source);
+                    setPdfInvoiceBatch(null);
+                  }}
+                />
+              </div>
+              {invoiceSource === 'csv' ? (
+                <FileMappingCard
+                  kind="invoice"
+                  title={t('Supplier invoices')}
+                  description={t(
+                    'Required: invoice number, supplier, invoice date, amount and currency.',
+                  )}
+                  file={invoice.file}
+                  headers={invoice.headers}
+                  mapping={invoice.mapping}
+                  dateFormat={invoice.dateFormat}
+                  parseError={invoice.parseError}
+                  reading={invoice.reading}
+                  upload={invoice.upload}
+                  onFileSelected={(file) => {
+                    void invoice.selectFile(file);
+                  }}
+                  onMappingChange={invoice.changeMapping}
+                  onDateFormatChange={invoice.setDateFormat}
+                  onUpload={() => {
+                    void invoice.uploadImport();
+                  }}
+                  onForceUpload={() => {
+                    void invoice.uploadImport(true);
+                  }}
+                />
+              ) : (
+                <PdfImportCard kind="invoice" onImported={setPdfInvoiceBatch} />
               )}
-              file={invoice.file}
-              headers={invoice.headers}
-              mapping={invoice.mapping}
-              dateFormat={invoice.dateFormat}
-              parseError={invoice.parseError}
-              reading={invoice.reading}
-              upload={invoice.upload}
-              onFileSelected={(file) => {
-                void invoice.selectFile(file);
-              }}
-              onMappingChange={invoice.changeMapping}
-              onDateFormatChange={invoice.setDateFormat}
-              onUpload={() => {
-                void invoice.uploadImport();
-              }}
-              onForceUpload={() => {
-                void invoice.uploadImport(true);
-              }}
-            />
+            </div>
 
-            <FileMappingCard
-              kind="payment"
-              title={t('Payments')}
-              description={t(
-                'Required: supplier, payment date, amount and currency. Invoice reference improves matching.',
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                  {t('Payment source')}
+                </span>
+                <ImportSourceToggle
+                  label={t('Payment source')}
+                  value={paymentSource}
+                  onChange={(source) => {
+                    setPaymentSource(source);
+                    setPdfPaymentBatch(null);
+                  }}
+                />
+              </div>
+              {paymentSource === 'csv' ? (
+                <FileMappingCard
+                  kind="payment"
+                  title={t('Payments')}
+                  description={t(
+                    'Required: supplier, payment date, amount and currency. Invoice reference improves matching.',
+                  )}
+                  file={payment.file}
+                  headers={payment.headers}
+                  mapping={payment.mapping}
+                  dateFormat={payment.dateFormat}
+                  parseError={payment.parseError}
+                  reading={payment.reading}
+                  upload={payment.upload}
+                  onFileSelected={(file) => {
+                    void payment.selectFile(file);
+                  }}
+                  onMappingChange={payment.changeMapping}
+                  onDateFormatChange={payment.setDateFormat}
+                  onUpload={() => {
+                    void payment.uploadImport();
+                  }}
+                  onForceUpload={() => {
+                    void payment.uploadImport(true);
+                  }}
+                />
+              ) : (
+                <PdfImportCard kind="payment" onImported={setPdfPaymentBatch} />
               )}
-              file={payment.file}
-              headers={payment.headers}
-              mapping={payment.mapping}
-              dateFormat={payment.dateFormat}
-              parseError={payment.parseError}
-              reading={payment.reading}
-              upload={payment.upload}
-              onFileSelected={(file) => {
-                void payment.selectFile(file);
-              }}
-              onMappingChange={payment.changeMapping}
-              onDateFormatChange={payment.setDateFormat}
-              onUpload={() => {
-                void payment.uploadImport();
-              }}
-              onForceUpload={() => {
-                void payment.uploadImport(true);
-              }}
-            />
+            </div>
           </div>
 
           <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">

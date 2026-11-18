@@ -67,11 +67,11 @@ const batch: ImportBatch = {
   created_at: '2026-11-18T10:00:00Z',
 };
 
-function renderCard() {
+function renderCard(onImported?: (batch: ImportBatch) => void) {
   return render(
     <MemoryRouter>
       <LanguageProvider>
-        <PdfImportCard kind="invoice" />
+        <PdfImportCard kind="invoice" onImported={onImported} />
       </LanguageProvider>
     </MemoryRouter>,
   );
@@ -87,7 +87,8 @@ describe('PdfImportCard', () => {
     vi.mocked(previewPdfImport).mockResolvedValue(preview);
     vi.mocked(confirmPdfImport).mockResolvedValue(batch);
     const user = userEvent.setup();
-    const { container } = renderCard();
+    const onImported = vi.fn();
+    const { container } = renderCard(onImported);
     const input = container.querySelector('input[type="file"]');
     expect(input).not.toBeNull();
 
@@ -115,6 +116,7 @@ describe('PdfImportCard', () => {
     expect(call[0]).toBe('invoice');
     expect(call[2][0]!.amount).toBe('125.00');
     expect(call[3]).toBe('text');
+    expect(onImported).toHaveBeenCalledWith(batch);
     expect(await screen.findByText('1 rows imported')).toBeInTheDocument();
   });
 });

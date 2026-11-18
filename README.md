@@ -18,7 +18,7 @@ ambiguous matches. Every finding carries its matching evidence.
 ## What it does
 
 1. Sign in with Clerk, then create or join an organization.
-2. Upload invoice and payment CSV files, or extract PDFs and review the fields.
+2. Upload invoice and payment CSV files or reviewed PDFs in New reconciliation or Imports.
 3. Map columns and validate/normalise the records.
 4. Run deterministic matching with a configurable date window and amount
    tolerance.

@@ -19,7 +19,7 @@ semantic versioning.
 - Monthly matched and unmatched monetary values on the Home analytics card.
 - Reviewed PDF invoice/payment import with Poppler text extraction and
   self-hosted Tesseract OCR fallback, preview/confirm endpoints and migration
-  0005 source metadata.
+  0005 source metadata in both Imports and New reconciliation.
 
 ### Security
 

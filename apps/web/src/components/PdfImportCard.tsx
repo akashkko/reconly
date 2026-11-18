@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -18,6 +18,7 @@ import { usePdfImport } from '@/hooks/usePdfImport';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type {
+  ImportBatch,
   ImportKind,
   PdfEditableField,
   PdfReviewRow,
@@ -82,7 +83,13 @@ function fieldClass(
     : '';
 }
 
-export function PdfImportCard({ kind }: { kind: ImportKind }) {
+export function PdfImportCard({
+  kind,
+  onImported,
+}: {
+  kind: ImportKind;
+  onImported?: (batch: ImportBatch) => void;
+}) {
   const { t } = useLanguage();
   const importer = usePdfImport(kind);
   const [dragging, setDragging] = useState(false);
@@ -95,6 +102,12 @@ export function PdfImportCard({ kind }: { kind: ImportKind }) {
     importer.upload.status === 'ready' &&
     importer.upload.rows.length > 0 &&
     !busy;
+
+  useEffect(() => {
+    if (importer.upload.batch) {
+      onImported?.(importer.upload.batch);
+    }
+  }, [importer.upload.batch, onImported]);
 
   return (
     <Card className="flex h-full flex-col">
@@ -328,9 +341,11 @@ export function PdfImportCard({ kind }: { kind: ImportKind }) {
                 {t('{count} rows imported', { count: importer.upload.batch.row_count })}
               </span>{' '}
               {t('from {filename}', { filename: importer.upload.batch.original_filename })}{' '}
-              <Link to="/reconciliations/new" className="font-medium text-primary hover:underline">
-                {t('New reconciliation')}
-              </Link>
+              {onImported ? null : (
+                <Link to="/reconciliations/new" className="font-medium text-primary hover:underline">
+                  {t('New reconciliation')}
+                </Link>
+              )}
             </p>
           </div>
         ) : null}
