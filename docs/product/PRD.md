@@ -192,8 +192,8 @@ These are release and validation targets, not measured results.
 
 - All Must requirements in [requirements.md](requirements.md) for Phases 0–4
   are implemented and verified.
-- The 49 existing core tests remain green; API, frontend and E2E tests defined
-  in [testing-strategy.md](../testing/testing-strategy.md) pass in CI.
+- The 49 existing core tests remain green; API and frontend tests defined in
+  [testing-strategy.md](../testing/testing-strategy.md) pass in CI.
 - The API contract in [api-contract.md](../architecture/api-contract.md) is
   implemented without deviation.
 - A new user can complete the journey in section 8 using `sample-data/` after

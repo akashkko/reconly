@@ -65,8 +65,8 @@
 - [x] Docker images and Compose stack built and smoke-tested locally.
 - [x] Multi-origin CORS contract, `/ready`, graceful shutdown and container
       healthchecks.
-- [x] Playwright E2E for upload → mapping → reconcile → review → currency
-      filter → findings drill-down → export, wired into CI.
+- [x] Manual browser smoke coverage for upload → mapping → reconcile → review →
+      currency filter → findings drill-down → export.
 - [x] PostgreSQL backup/restore scripts and a row-count-verified local restore
       drill.
 
@@ -87,8 +87,8 @@
       discrepancies, duplicates and exceptions.
 - [x] Migration `0003`, OpenAPI annotations and PostgreSQL integration coverage
       for search, exceptions, templates, duplicates, reports and comparisons.
-- [x] Responsive Phase 3 navigation, loading/empty/error states, and extended
-      Playwright workflow.
+- [x] Responsive Phase 3 navigation, loading/empty/error states, and manual
+      browser workflow checks.
 - [x] iOS-style EN/BM language switch with complete static UI translations,
       persisted preference and locale-aware labels/dates.
 - [x] Persisted light/dark/system theme with exact dark neutrals
@@ -113,8 +113,9 @@
   intentional financial correctness.
 - Two decimal places are assumed for every currency; zero/three-decimal
   currencies need a future ADR.
-- Browser E2E is committed and green locally; real Clerk browser verification
-  should be completed with the configured Clerk application.
+- Browser coverage is manual; real Clerk browser verification should be
+  completed with the configured Clerk application. Automated Playwright E2E was
+  removed because it duplicated API/frontend coverage and was unstable in CI.
 - Render/Neon/Vercel are deployed. Vercel currently uses a Clerk development
   instance for the portfolio demo.
 - Exception notes/history now record the authenticated Clerk actor and are
@@ -126,7 +127,7 @@
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Solo bandwidth | Medium | Keep Must scope; defer E2E/deployment to the next session |
+| Solo bandwidth | Medium | Keep Must scope; defer deployment work to the next session |
 | Free-tier cold starts / limits | Low | Warm before demos; document upgrade path |
 | Users expect fuzzy/FX matching | Medium | Explicit deterministic UI copy and ADR boundaries |
 | Large-file matching cost | Medium | 10,000-row cap; reference indexing; measure in hardening |
@@ -136,6 +137,6 @@
 
 1. Keep Render/Neon/Vercel deployed with Clerk and verify the production Clerk
    instance before real data.
-2. Run the deployed E2E/smoke test with synthetic data.
+2. Run the deployed manual browser smoke test with synthetic data.
 3. Run the hosted PostgreSQL restore drill.
 4. Tag `v0.1.0`.

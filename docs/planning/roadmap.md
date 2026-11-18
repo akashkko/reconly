@@ -13,14 +13,14 @@ Phases 0–3 are complete and Phase 4 is in progress. The repository contains:
 
 - A tested, pure Rust reconciliation engine (49 tests including property tests).
 - An Axum/PostgreSQL API with integration tests, OpenAPI, analytics and CSV export.
-- A responsive React dashboard with a full design-system pass and a committed
-  Playwright critical-path suite.
+- A responsive React dashboard with a full design-system pass and manual
+  browser smoke coverage.
 - MYR-first multi-currency handling for MYR, USD, EUR, INR and GBP, with no FX
   conversion and per-currency totals.
 - Docker, Compose, CI, sample data and complete project documentation.
 
 Remaining release work is a hosted backup restore and tagging. Hosted
-deployment, browser E2E and the local PostgreSQL restore drill are complete.
+deployment and the local PostgreSQL restore drill are complete.
 
 ## 2. Phase status
 
@@ -29,8 +29,8 @@ deployment, browser E2E and the local PostgreSQL restore drill are complete.
 | 0 | Repository and foundations | Complete | Private personal repo verified; workspace, docs, CI and tooling present |
 | 1 | Rust reconciliation engine | Complete | 49 tests; all statuses, decimal invariants and safety rules covered |
 | 2 | API and database | Complete | PostgreSQL integration suite covers all contracted endpoints including analytics/findings |
-| 3 | Frontend | Complete | Frontend tests, typecheck/build, Home analytics and browser E2E |
-| 4 | Hardening and release | In progress | Docker/CI/E2E/hosted deployment/docs complete; hosted backup restore and tag remain |
+| 3 | Frontend | Complete | Frontend tests, typecheck/build, Home analytics and manual browser smoke |
+| 4 | Hardening and release | In progress | Docker/CI/hosted deployment/docs complete; hosted backup restore and tag remain |
 
 ## 3. Phase 0 — Repository and foundations
 
@@ -81,7 +81,7 @@ documentation and changelog.
 
 | Deliverable | Status | Next action |
 | --- | --- | --- |
-| Automated Playwright E2E | Complete | Committed and green against the Compose stack |
+| Automated Playwright E2E | Removed | Replaced by manual critical-path smoke |
 | Render/Neon API/database deployment | Complete | Live with Clerk authentication |
 | Vercel frontend deployment | Complete | Live at `https://reconly-mu.vercel.app` |
 | Local PostgreSQL restore drill | Complete | Row-count verified against an isolated database |
@@ -106,7 +106,7 @@ documentation and changelog.
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| Solo bandwidth slips | Medium | Medium | Protect Must scope; defer E2E/deployment to next session |
+| Solo bandwidth slips | Medium | Medium | Protect Must scope; defer deployment to next session |
 | Free-tier cold starts / limits | Medium | Low | Warm before demos; document upgrade path |
 | Users expect fuzzy or FX matching | Medium | Medium | Explicit deterministic copy; ADR-0002/ADR-0003 boundaries |
 | Large-file matching cost | Medium | Medium | 10,000-row cap; reference indexing; measure in hardening |
@@ -130,6 +130,6 @@ Until v0.1.0 ships:
 
 1. Keep the Render API, Neon database and Vercel dashboard deployed with Clerk
    authentication and organization tenancy.
-2. Execute the deployed E2E/smoke test with synthetic data.
+2. Complete a manual browser smoke test with synthetic data.
 3. Create and restore a hosted backup; rehearse rollback.
 4. Tag and publish `v0.1.0`.

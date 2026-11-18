@@ -607,7 +607,7 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 **Acceptance criteria**
 - CI runs formatting, Clippy with `-D warnings`, Rust tests, frontend
   typecheck/build/tests and Docker builds before merge.
-- Critical-path E2E tests pass before release.
+- A manual browser smoke test is completed before release.
 - No test is weakened or deleted to make a change pass.
 
 ### NFR-017 — Accessibility

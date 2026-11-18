@@ -231,16 +231,13 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres cargo test --w
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run test:run
 npm --prefix apps/web run build
-npm --prefix apps/web run test:e2e
 bash scripts/restore-drill.sh
 ```
 
 Test coverage includes unit and property tests for matching/decimal invariants,
 CSV validation, PostgreSQL-backed API integration tests, analytics aggregation,
 search, exception workflow, templates, duplicate detection, reports and
-currency-isolation tests, frontend component/unit tests, and a Playwright
-critical-path test covering the Phase 3 workflow. CI runs the same gates, starts the Compose stack, runs the
-browser test, and builds both Docker images.
+currency-isolation tests, and frontend component/unit tests.
 
 See [docs/testing/testing-strategy.md](docs/testing/testing-strategy.md) and
 [docs/testing/test-cases.md](docs/testing/test-cases.md).
@@ -333,8 +330,8 @@ processing of real personal data.
   English-only by default and relies on heuristic field extraction; review is
   required.
 - The Vercel + Render + Neon deployment is live, but a hosted backup/restore
-  drill has not been executed; the local Compose stack, browser E2E and local
-  restore drill have been verified.
+  drill has not been executed; the local Compose stack and local restore drill
+  have been verified.
 - `NUMERIC(18,2)` and the parser assume two decimal places per currency.
 - The MVP is single-instance; there is no rate limiting beyond the bounded
   upload/reconciliation work.

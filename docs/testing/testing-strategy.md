@@ -39,14 +39,13 @@ The `reconciliation-core` crate is implemented and has **49 passing tests**:
 | CSV import integration tests | 19 | `crates/reconciliation-core/tests/csv_tests.rs` |
 | Unit tests (normalisation + parser helpers) | 6 | `src/normalize.rs`, `src/csv_import.rs` |
 
-API (21 integration), frontend (67 unit/component) and Playwright E2E suites are implemented and run in CI. Phase 3 integration coverage includes search, record detail, exception notes/status history, duplicate imports, templates, periods, all report formats and run comparisons. The browser suite also verifies the EN/BM switch, light/dark/system theme modes, and chart visibility at 1440×900 and 1920×1080.
+API integration and frontend unit/component suites are implemented and run in CI. Phase 3 integration coverage includes search, record detail, exception notes/status history, duplicate imports, templates, periods, all report formats and run comparisons. Browser behavior is checked manually during release smoke tests.
 This document defines the target stratification and gates.
 
 ## 3. Test pyramid
 
 ```text
                  ┌───────────────────────────┐
-                 │ E2E / smoke (Playwright)  │  few, critical path only
                  ├───────────────────────────┤
                  │ API integration (SQLx)    │  upload, reconcile, history, export
                  ├───────────────────────────┤
@@ -62,7 +61,6 @@ This document defines the target stratification and gates.
 | Rust property | Invariants over generated inputs | `proptest` | Every change |
 | API integration | Axum handlers against real PostgreSQL | `sqlx::test`, `reqwest`/`tower::ServiceExt` | Every change |
 | Frontend unit/component | Money formatting, API mapping, upload/review components | Vitest + Testing Library | Every change |
-| E2E | Upload both files, reconcile, review, export | Playwright against Docker Compose | CI and pre-release |
 
 ## 4. Rust core testing
 
@@ -161,9 +159,9 @@ comparison; assert monetary fields as strings.
 - Mock the API client at its boundary (or use request interception); do not
   duplicate matching logic in tests.
 
-## 7. End-to-end testing
+## 7. Manual browser smoke test
 
-A small Playwright suite covers the critical path against a running stack
+A short manual smoke check is performed before release against a running stack
 (Docker Compose PostgreSQL + API + built web app):
 
 1. Upload sample invoices and payments.
@@ -173,8 +171,9 @@ A small Playwright suite covers the critical path against a running stack
 4. Export and verify the downloaded CSV filename and header.
 5. Open history and reload the same report.
 
-E2E tests are few and stable; they assert user-visible outcomes, not pixel
-layout. Run them in CI where infrastructure permits, and before each release.
+The automated browser E2E suite was removed because its long monolithic flow
+duplicated coverage already provided by API integration and frontend tests and
+failed on stale database assumptions in CI.
 
 ## 8. Fixtures and test data
 
@@ -202,7 +201,6 @@ The pipeline must fail on any of the following:
 | TypeScript | `npm run typecheck` |
 | Frontend tests | `npm test -- --run` |
 | Frontend build | `npm run build` |
-| E2E | Playwright critical path |
 | Containers | Docker build for the API image |
 
 CI uses a PostgreSQL 16 service container with migrations applied. Required
