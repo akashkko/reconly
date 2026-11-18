@@ -7,6 +7,12 @@ pub fn normalize_reference(value: &str) -> String {
     collapsed.trim_start_matches('#').trim().to_uppercase()
 }
 
+/// Returns true when a reference normalises to nothing (for example `"#"` or
+/// whitespace) and therefore cannot identify an invoice.
+pub fn is_empty_reference(value: &str) -> bool {
+    normalize_reference(value).is_empty()
+}
+
 /// Normalises a supplier name for matching while preserving a display-friendly
 /// copy on the original record.
 ///
@@ -91,6 +97,20 @@ mod tests {
     fn reference_normalisation_is_case_and_space_insensitive() {
         assert_eq!(normalize_reference("  inv 001 "), "INV 001");
         assert_eq!(normalize_reference("#INV-001"), "INV-001");
+    }
+
+    #[test]
+    fn reference_normalisation_preserves_punctuation_and_flags_empty_results() {
+        assert_eq!(normalize_reference("INV.001"), "INV.001");
+        assert_ne!(
+            normalize_reference("INV.001"),
+            normalize_reference("INV-001")
+        );
+        assert!(is_empty_reference("#"));
+        assert!(is_empty_reference(" ### "));
+        assert!(is_empty_reference("   "));
+        assert!(!is_empty_reference("INV.001"));
+        assert!(!is_empty_reference("#INV-001"));
     }
 
     #[test]

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 use crate::model::{max_amount, InvoiceRecord, PaymentRecord};
-use crate::normalize::{collapse_whitespace, normalize_currency};
+use crate::normalize::{collapse_whitespace, is_empty_reference, normalize_currency};
 
 const DEFAULT_MAX_ROWS: usize = 10_000;
 const HARD_MAX_ROWS: usize = 10_000;
@@ -195,7 +195,20 @@ pub fn parse_invoices_csv<R: Read>(
             "invoice_number",
             row,
             &mut row_errors,
-        );
+        )
+        .and_then(|value| {
+            if is_empty_reference(&value) {
+                row_errors.push(CsvRowError {
+                    row,
+                    field: Some("invoice_number".to_string()),
+                    message: "invoice_number must contain at least one non-punctuation character"
+                        .to_string(),
+                });
+                None
+            } else {
+                Some(value)
+            }
+        });
         let supplier_name = required_text(
             &record,
             columns.supplier_name,
@@ -347,7 +360,8 @@ pub fn parse_payments_csv<R: Read>(
             row,
             &mut row_errors,
         )
-        .map(|value| collapse_whitespace(&value));
+        .map(|value| collapse_whitespace(&value))
+        .filter(|value| !is_empty_reference(value));
 
         if row_errors.is_empty() {
             if let (Some(supplier_name), Some(payment_date), Some(amount), Some(currency)) =
