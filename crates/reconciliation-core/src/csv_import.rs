@@ -181,6 +181,9 @@ pub fn parse_invoices_csv<R: Read>(
 
     for (offset, record) in reader.records().enumerate() {
         let record = record?;
+        if record.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
         total_rows += 1;
         let max_rows = options.max_rows.min(HARD_MAX_ROWS);
         if total_rows > max_rows {
@@ -310,6 +313,9 @@ pub fn parse_payments_csv<R: Read>(
 
     for (offset, record) in reader.records().enumerate() {
         let record = record?;
+        if record.iter().all(|field| field.trim().is_empty()) {
+            continue;
+        }
         total_rows += 1;
         let max_rows = options.max_rows.min(HARD_MAX_ROWS);
         if total_rows > max_rows {
@@ -556,13 +562,29 @@ fn parse_date(value: &str, explicit_format: Option<&str>) -> Result<NaiveDate, S
 
     const FORMATS: [&str; 5] = ["%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d.%m.%Y"];
     for format in FORMATS {
+        if !has_four_digit_year(value, format) {
+            continue;
+        }
         if let Ok(date) = NaiveDate::parse_from_str(value, format) {
             return Ok(date);
         }
     }
     Err(format!(
-        "date '{value}' is not recognised; use YYYY-MM-DD or DD/MM/YYYY"
+        "date '{value}' is not recognised; use YYYY-MM-DD or DD/MM/YYYY with a four-digit year"
     ))
+}
+
+/// Chrono's `%Y` silently accepts two-digit years (for example `26` becomes
+/// year 26). Default formats require an unambiguous four-digit year.
+fn has_four_digit_year(value: &str, format: &str) -> bool {
+    let Some(separator) = format.chars().nth(2) else {
+        return false;
+    };
+    let groups: Vec<&str> = value.split(separator).collect();
+    let year_index = if format.starts_with("%Y") { 0 } else { 2 };
+    groups
+        .get(year_index)
+        .is_some_and(|year| year.len() == 4 && year.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn parse_amount_field(
@@ -635,6 +657,11 @@ fn normalize_amount_text(value: &str) -> Result<String, String> {
         {
             return Err(format!(
                 "amount '{value}' has invalid thousands separators; use 1,234.56"
+            ));
+        }
+        if groups[0].starts_with('0') {
+            return Err(format!(
+                "amount '{value}' has a leading-zero thousands group; use 1,234.56"
             ));
         }
         groups.concat()

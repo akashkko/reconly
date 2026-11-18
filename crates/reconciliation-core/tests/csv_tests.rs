@@ -403,6 +403,161 @@ fn blank_payment_invoice_references_are_imported_as_absent() {
 }
 
 #[test]
+fn rejects_two_digit_and_truncated_years_in_default_formats() {
+    for date in ["03/01/26", "26/01/01", "26-01-01", "31/12/99", "03/01/202"] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,{date},10.00,GBP\n"
+        );
+
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.records.len(), 0, "date {date:?} must not parse");
+        assert_eq!(
+            result.errors.len(),
+            1,
+            "date {date:?} should produce one error: {:?}",
+            result.errors
+        );
+        assert_eq!(result.errors[0].field.as_deref(), Some("invoice_date"));
+    }
+}
+
+#[test]
+fn accepts_four_digit_years_in_default_formats() {
+    for (date, expected) in [
+        ("2026-01-01", "2026-01-01"),
+        ("03/01/2026", "2026-01-03"),
+        ("31-12-2026", "2026-12-31"),
+        ("2026/01/01", "2026-01-01"),
+        ("31.12.2026", "2026-12-31"),
+    ] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,{date},10.00,GBP\n"
+        );
+
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.errors, Vec::new(), "date {date:?}");
+        assert_eq!(result.records.len(), 1, "date {date:?}");
+        assert_eq!(result.records[0].invoice_date.to_string(), expected);
+    }
+}
+
+#[test]
+fn skips_whitespace_only_invoice_lines_without_counting_them() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,2026-01-01,10.00,GBP\n",
+        "   \n",
+        " \t \n",
+        "INV-002,Acme Ltd,2026-01-02,20.00,GBP\n",
+        "    \n"
+    );
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.errors, Vec::new());
+    assert_eq!(result.total_rows, 2);
+    assert_eq!(result.records.len(), 2);
+    assert_eq!(result.records[0].source_row, 2);
+    assert_eq!(result.records[1].source_row, 5);
+}
+
+#[test]
+fn skips_whitespace_only_payment_lines_without_counting_them() {
+    let csv = concat!(
+        "payment_reference,supplier_name,payment_date,amount,currency,invoice_reference\n",
+        "PAY-001,Acme Ltd,2026-01-03,1200.00,GBP,INV-001\n",
+        "   \n",
+        "PAY-002,Beta Ltd,2026-01-04,50.00,GBP,INV-002\n",
+        "\t\n"
+    );
+
+    let result = parse_payments_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+    assert_eq!(result.errors, Vec::new());
+    assert_eq!(result.total_rows, 2);
+    assert_eq!(result.records.len(), 2);
+    assert_eq!(result.records[0].source_row, 2);
+    assert_eq!(result.records[1].source_row, 4);
+}
+
+#[test]
+fn allows_ten_thousand_data_rows_with_trailing_whitespace() {
+    let mut csv = String::from("invoice_number,supplier_name,invoice_date,amount,currency\n");
+    for index in 0..10_000 {
+        csv.push_str(&format!("INV-{index},Acme Ltd,2026-01-01,10.00,MYR\n"));
+    }
+    csv.push_str("   \n\t\n   \n");
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv must parse");
+
+    assert_eq!(result.errors, Vec::new());
+    assert_eq!(result.total_rows, 10_000);
+    assert_eq!(result.records.len(), 10_000);
+}
+
+#[test]
+fn whitespace_only_lines_do_not_consume_the_configured_row_limit() {
+    let csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "INV-001,Acme Ltd,2026-01-01,10.00,GBP\n",
+        "   \n",
+        "   \n"
+    );
+    let options = CsvImportOptions {
+        max_rows: 1,
+        ..CsvImportOptions::default()
+    };
+
+    let result = parse_invoices_csv(Cursor::new(csv), &options).expect("csv must parse");
+
+    assert_eq!(result.errors, Vec::new());
+    assert_eq!(result.total_rows, 1);
+    assert_eq!(result.records.len(), 1);
+}
+
+#[test]
+fn rejects_leading_zero_thousands_groups() {
+    for amount in ["0,123", "0,001", "00,001"] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,\"{amount}\",MYR\n"
+        );
+
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.records.len(), 0, "amount {amount:?} must not parse");
+        assert_eq!(
+            result.errors.len(),
+            1,
+            "amount {amount:?} should produce one error: {:?}",
+            result.errors
+        );
+        assert_eq!(result.errors[0].field.as_deref(), Some("amount"));
+    }
+}
+
+#[test]
+fn accepts_thousands_groups_with_nonzero_leading_digits() {
+    for (input, expected) in [
+        ("1,234", "1234"),
+        ("1,234.56", "1234.56"),
+        ("12,345", "12345"),
+        ("100,000.00", "100000.00"),
+    ] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\nINV-001,Acme Ltd,2026-01-01,\"{input}\",MYR\n"
+        );
+
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.errors, Vec::new(), "amount {input:?}");
+        assert_eq!(result.records.len(), 1, "amount {input:?}");
+        assert_eq!(result.records[0].amount, d(expected));
+    }
+}
+
+#[test]
 fn applies_a_hard_row_cap_even_when_options_allow_more() {
     let mut csv = String::from("invoice_number,supplier_name,invoice_date,amount,currency\n");
     for index in 0..10_001 {
