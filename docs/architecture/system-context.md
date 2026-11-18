@@ -3,13 +3,13 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-13 |
+| Last updated | 2026-11-18 |
 | Related | [Architecture](architecture.md) · [Data flow](data-flow.md) · [PRD](../product/PRD.md) |
 
 > **Phase 4 implemented:** Clerk provides authentication and organization
-> membership, and the API enforces organization-scoped fixed roles. See
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
-> migration has not been executed.
+> membership, the API enforces organization-scoped fixed roles, and the
+> production migration has been applied and validated. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md).
 
 ## 1. Purpose
 
@@ -36,37 +36,44 @@ flowchart LR
     end
 
     Vercel["Vercel<br/>[External: static hosting]"]
-    Railway["Railway<br/>[External: API + PostgreSQL hosting]"]
+    Render["Render<br/>[External: API hosting]"]
+    Neon["Neon<br/>[External: PostgreSQL hosting]"]
+    Clerk["Clerk<br/>[External: identity + organizations]"]
     GitHub["GitHub + Actions<br/>[External: source and CI]"]
 
     User -->|"uses in browser"| Web
-    Operator -->|"operates"| Railway
+    Operator -->|"operates"| Render
     Web -->|"served from"| Vercel
-    Api -->|"runs on"| Railway
-    Db -->|"managed by"| Railway
+    Web -->|"signs in via"| Clerk
+    Api -->|"verifies JWTs; webhooks"| Clerk
+    Api -->|"runs on"| Render
+    Db -->|"managed by"| Neon
     GitHub -->|"deploys web"| Vercel
-    GitHub -->|"deploys API"| Railway
+    GitHub -->|"deploys API"| Render
 ```
 
 ## 3. Actors
 
 | Actor | Type | Goals | Trust level |
 | --- | --- | --- | --- |
-| Finance / AP user | Human, primary | Upload exports, run reconciliation, review findings, export evidence | Authenticated nowhere in MVP; treated as the sole trusted operator of a deployment |
-| Reviewer | Human, may be the same person | Focus on results requiring manual review | Same as above |
+| Finance / AP user | Human, primary | Sign in, select organization, upload exports, run reconciliation, review findings, export evidence | Authenticated by Clerk; authorized by local organization membership and fixed role |
+| Reviewer | Human, may be the same person | Focus on results requiring manual review | Authenticated by Clerk; authorized by local organization membership and fixed role |
 | Operator / developer | Human | Configure, deploy, migrate, monitor, roll back | Trusted; holds platform credentials outside the application |
 | Automated CI | System actor | Build, test and deploy artefacts | Trusted via repository-scoped credentials |
 
-The MVP assumes a single user. There are no roles, accounts, sessions or
-permissions inside the product.
+Users may belong to multiple organizations. Each request carries one active
+organization context, enforced through local membership and one of five fixed
+application roles.
 
 ## 4. External systems
 
 | System | Relationship | Data exchanged | Notes |
 | --- | --- | --- | --- |
-| Browser | Runtime client | CSV files, JSON API payloads, CSV downloads | Untrusted input; no credentials |
+| Browser | Runtime client | Clerk sessions, CSV files, JSON API payloads, CSV downloads | Untrusted input; bearer token required |
 | Vercel | Hosting | Static SPA assets | No financial data stored; build-time `VITE_API_URL` |
-| Railway | Hosting | API container traffic, PostgreSQL connection | Environment-provided secrets |
+| Render | Hosting | API container traffic | Environment-provided secrets |
+| Neon | Hosting | PostgreSQL connection and backups | Managed database; TLS required |
+| Clerk | Identity provider | Sessions, JWTs, organization membership, webhook events | Identity data; no financial rows |
 | GitHub / Actions | Source and delivery | Source code, build artefacts, deploy credentials | No production financial data in repository or CI logs |
 | PostgreSQL 16 | Data store | Imports, invoices, payments, reconciliations, results | Managed instance; parameterised access only |
 
@@ -95,7 +102,7 @@ flowchart TB
     end
     subgraph TB4["TB4 — Delivery zone"]
         CI["GitHub Actions"]
-        Hosts["Vercel / Railway"]
+        Hosts["Vercel / Render / Neon"]
     end
 
     Browser -->|"HTTPS; all input untrusted"| Api

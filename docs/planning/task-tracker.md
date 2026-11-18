@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — Phase 4 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 
 ## Completed
 
@@ -47,7 +47,7 @@
 - [x] MYR-first multi-currency display with exact decimal string formatting.
 - [x] Loading, empty, error and success states.
 - [x] Responsive desktop/tablet/mobile layouts.
-- [x] Strict typecheck, 67 frontend tests and production build.
+- [x] Strict typecheck, frontend tests and production build.
 - [x] Manual and automated browser walkthrough of the critical workflow.
 - [x] Home analytics with real backend aggregates, date/currency filters,
       currency-isolated charts and findings drill-down.
@@ -100,26 +100,25 @@
 
 ## Outstanding
 
-- [ ] Deploy API/database to Railway and frontend to Vercel behind an
-      authenticating edge layer.
+- [x] Deploy API/database to Render/Neon and frontend to Vercel with Clerk authentication.
 - [ ] Verify deployed CORS, `/ready`, analytics, migrations and sample walkthrough.
 - [ ] Create and restore a database backup in the hosting environment.
 - [ ] Tag and publish `v0.1.0` after the deployment and hosted-backup gates pass.
 
 ## Known issues / limitations
 
-- No authentication or multi-tenancy; the MVP is a private single-user
-  workspace. This is a documented deployment limitation, not a bug.
+- Authentication and organization multi-tenancy are implemented with Clerk,
+  local memberships and fixed application roles.
 - No FX conversion. MYR, USD, EUR, INR and GBP are grouped separately; this is
   intentional financial correctness.
 - Two decimal places are assumed for every currency; zero/three-decimal
   currencies need a future ADR.
-- Browser E2E is committed and green locally; the hosted deployment has not
-  been executed because it needs account credentials and project creation
-  outside the repository.
-- Railway/Vercel deployment is documented but not executed.
-- Exception notes/history are intentionally single-user; there is no user
-  attribution until authentication is added.
+- Browser E2E is committed and green locally; real Clerk browser verification
+  should be completed with the configured Clerk application.
+- Render/Neon/Vercel are deployed. Vercel currently uses a Clerk development
+  instance for the portfolio demo.
+- Exception notes/history now record the authenticated Clerk actor and are
+  organization-scoped.
 - The reconciliation handler runs CPU work on a blocking task, but there is no
   per-client rate limiting; public exposure still requires an edge access layer.
 
@@ -135,8 +134,8 @@
 
 ## Next session
 
-1. Deploy to Railway and Vercel using the deployment guide, behind an
-   authenticating edge proxy.
+1. Keep Render/Neon/Vercel deployed with Clerk and verify the production Clerk
+   instance before real data.
 2. Run the deployed E2E/smoke test with synthetic data.
 3. Run the hosted PostgreSQL restore drill.
 4. Tag `v0.1.0`.

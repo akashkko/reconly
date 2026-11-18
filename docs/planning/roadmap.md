@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 | Capacity | Solo developer, 5–10 hours per week |
 | Related | [PRD](../product/PRD.md) · [Requirements](../product/requirements.md) · [User stories](../product/user-stories.md) · [Deployment guide](../deployment/deployment-guide.md) · [Task tracker](task-tracker.md) |
 
@@ -12,15 +12,15 @@
 Phases 0–3 are complete and Phase 4 is in progress. The repository contains:
 
 - A tested, pure Rust reconciliation engine (49 tests including property tests).
-- An Axum/PostgreSQL API with 16 integration tests, OpenAPI, analytics and CSV export.
-- A responsive React dashboard with 53 tests, a full design-system pass and a
-  committed Playwright critical-path suite.
+- An Axum/PostgreSQL API with integration tests, OpenAPI, analytics and CSV export.
+- A responsive React dashboard with a full design-system pass and a committed
+  Playwright critical-path suite.
 - MYR-first multi-currency handling for MYR, USD, EUR, INR and GBP, with no FX
   conversion and per-currency totals.
 - Docker, Compose, CI, sample data and complete project documentation.
 
-Remaining release work is hosted deployment, a hosted backup restore and
-tagging. Browser E2E and the local PostgreSQL restore drill are complete.
+Remaining release work is a hosted backup restore and tagging. Hosted
+deployment, browser E2E and the local PostgreSQL restore drill are complete.
 
 ## 2. Phase status
 
@@ -28,9 +28,9 @@ tagging. Browser E2E and the local PostgreSQL restore drill are complete.
 | --- | --- | --- | --- |
 | 0 | Repository and foundations | Complete | Private personal repo verified; workspace, docs, CI and tooling present |
 | 1 | Rust reconciliation engine | Complete | 49 tests; all statuses, decimal invariants and safety rules covered |
-| 2 | API and database | Complete | 16 PostgreSQL integration tests; all contracted endpoints including analytics/findings |
-| 3 | Frontend | Complete | 53 tests; typecheck/build; Home analytics; browser E2E |
-| 4 | Hardening and release | In progress | Docker/CI/E2E/restore drill/docs complete; hosted deployment and tag remain |
+| 2 | API and database | Complete | PostgreSQL integration suite covers all contracted endpoints including analytics/findings |
+| 3 | Frontend | Complete | Frontend tests, typecheck/build, Home analytics and browser E2E |
+| 4 | Hardening and release | In progress | Docker/CI/E2E/hosted deployment/docs complete; hosted backup restore and tag remain |
 
 ## 3. Phase 0 — Repository and foundations
 
@@ -82,8 +82,8 @@ documentation and changelog.
 | Deliverable | Status | Next action |
 | --- | --- | --- |
 | Automated Playwright E2E | Complete | Committed and green against the Compose stack |
-| Railway API/database deployment | Outstanding | Create services using the deployment guide |
-| Vercel frontend deployment | Outstanding | Set `VITE_API_URL` and deploy `apps/web` |
+| Render/Neon API/database deployment | Complete | Live with Clerk authentication |
+| Vercel frontend deployment | Complete | Live at `https://reconly-mu.vercel.app` |
 | Local PostgreSQL restore drill | Complete | Row-count verified against an isolated database |
 | Hosted backup restore | Outstanding | Run against the hosting database |
 | `v0.1.0` release tag | Outstanding | After the gates above |
@@ -96,9 +96,9 @@ documentation and changelog.
 - [x] `cargo fmt --check`, Clippy `-D warnings`, typecheck, tests and build pass.
 - [x] Sample-data walkthrough completes in under 10 minutes.
 - [x] Export opens safely in a spreadsheet (formula escaping tested).
-- [ ] Railway and Vercel deployment verified; `/health` monitored.
+- [x] Render/Neon and Vercel deployment verified; `/health` and `/ready` monitored.
 - [x] Local backup created and restore tested; hosted restore remains.
-- [x] Security checklist complete, including the no-auth limitation.
+- [x] Security checklist complete, including Clerk authentication and organization tenancy.
 - [x] Docs, changelog and progress log updated.
 - [ ] Tagged release published.
 
@@ -117,7 +117,8 @@ documentation and changelog.
 
 Until v0.1.0 ships:
 
-- No authentication, roles or multi-tenancy.
+- Authentication, roles and organization multi-tenancy are implemented in
+  Phase 4 under ADR-0005.
 - No bank APIs, accounting/ERP integrations, OCR or payment execution.
 - No LLM/AI features; ADR-0004 is a future boundary only.
 - No microservices, Kubernetes, queues or distributed processing.
@@ -127,8 +128,8 @@ Until v0.1.0 ships:
 
 ## 11. Next steps
 
-1. Deploy the API/database to Railway and the dashboard to Vercel behind an
-   authenticating edge layer.
+1. Keep the Render API, Neon database and Vercel dashboard deployed with Clerk
+   authentication and organization tenancy.
 2. Execute the deployed E2E/smoke test with synthetic data.
 3. Create and restore a hosted backup; rehearse rollback.
 4. Tag and publish `v0.1.0`.

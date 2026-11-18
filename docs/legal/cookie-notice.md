@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.1 |
-| Effective date | 13 November 2026 |
+| Version | 1.2 |
+| Effective date | 18 November 2026 |
 | Status | Portfolio/demo notice |
 | Review status | Not legal advice; professional review required before commercial use |
 
@@ -15,13 +15,15 @@ change may add services; this notice must then be updated.
 
 ## Cookies used by Reconly
 
-**Reconly does not set application cookies.** The current code does not use cookies for
-authentication, analytics, advertising, personalisation or tracking.
+**Clerk sets session cookies for authentication.** Clerk is the identity provider for sign-in,
+sessions and organization switching. Reconly does not set analytics, advertising, personalisation or
+cross-site tracking cookies of its own.
 
 The current demo is hosted with Vercel (sin1, Singapore), Render (Singapore) and Neon PostgreSQL
-(Asia Pacific, Singapore). Those providers may process request metadata or set their own operational
-cookies outside the application code. Their current cookie, log and backup configuration should be
-confirmed in the provider dashboards.
+(Asia Pacific, Singapore). Clerk processes authentication and organization data as an identity
+provider. Those providers may process request metadata or set their own operational cookies outside
+the application code. Their current cookie, log and backup configuration should be confirmed in the
+provider dashboards.
 
 ## Local storage
 
@@ -29,7 +31,7 @@ confirmed in the provider dashboards.
 | --- | --- | --- | --- |
 | `reconly.theme` | Remembers light, dark or system theme preference. | `light`, `dark`, `system` | Until cleared in the browser. |
 | `reconly.language` | Remembers English or Bahasa Malaysia preference. | `en`, `ms` | Until cleared in the browser. |
-| `reconly.recent-searches` | Shows up to five recent search terms. | Text typed into search, possibly supplier names. | Until cleared in the search menu or browser. |
+| `reconly.recent-searches:<user>:<organization>` | Shows up to five recent search terms for the signed-in user and organization. | Text typed into search, possibly supplier names. | Until cleared in the search menu, on sign-out or organization switch, or in the browser. |
 
 These values remain on the device and are not sent to the Reconly API unless you submit a search. Do
 not use sensitive search terms on a shared device. Clear recent searches in the search menu or clear
@@ -55,10 +57,11 @@ trackers or cross-site behavioural tracking. Reconly does not sell data or use i
 
 ## Choices and changes
 
-Because Reconly does not use application cookies, there is no cookie consent banner for optional
-tracking. You can manage or delete local storage and cookies through browser settings. Blocking
-Google Fonts may change the interface appearance; clearing localStorage resets theme and language
-preferences.
+Reconly does not set its own application cookies, so there is no cookie consent banner for optional
+tracking. Clerk authentication cookies are required to sign in and use the application. You can
+manage or delete local storage and cookies through browser settings; clearing Clerk cookies signs
+you out. Blocking Google Fonts may change the interface appearance; clearing localStorage resets
+theme and language preferences.
 
 This notice may be updated if Reconly adds or removes cookies, local storage, analytics or
 third-party services. The version and effective date above will change.

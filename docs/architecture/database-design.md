@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-13 |
-| Schema | [`migrations/0001_initial.sql`](../../migrations/0001_initial.sql) |
+| Last updated | 2026-11-18 |
+| Schema | [`migrations/0004_phase4_identity_tenancy.sql`](../../migrations/0004_phase4_identity_tenancy.sql) |
 | Engine | PostgreSQL 16 |
 | Related | [Architecture](architecture.md) · [API contract](api-contract.md) · [Data flow](data-flow.md) |
 
 > **Phase 4 implemented:** migration 0004 adds Clerk identity, organization
-> ownership, organization scoping, audit and webhook tables. See
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
-> migration has not been executed.
+> ownership, organization scoping, audit and webhook tables. The production
+> migration has been applied and validated. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md).
 
 ## 1. Design goals
 
@@ -20,8 +20,8 @@
 - Preserve result evidence (`criteria`, `explanation`, record snapshots) so a
   report can be explained without recomputing matching.
 - Use exact monetary storage (`NUMERIC(18,2)`) and exact currency codes.
-- Keep the schema small and boring enough for an MVP: no auth, tenancy,
-  soft-delete matrix or event sourcing.
+- Keep the schema small and boring: organization tenancy is explicit, and
+  there is no soft-delete matrix or event sourcing.
 
 ## 2. Entity-relationship diagram
 
@@ -289,6 +289,30 @@ Existing non-matched results are backfilled into exceptions and an initial
 `open` history entry in the same migration. Findings remain reproducible from
 the original reconciliation result; human investigation data lives only in the
 exception tables.
+
+## 6c. Phase 4 identity and tenancy migration (`0004`)
+
+Migration `0004_phase4_identity_tenancy.sql` adds the identity, tenancy, audit
+and webhook state required by [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md):
+
+- `users` maps a Clerk user ID to a local user record and optional profile
+  fields; `organizations` maps a Clerk organization ID to local status and
+  ownership state.
+- `organization_memberships` stores the fixed application role and membership
+  status. A partial unique index enforces at most one active Owner.
+- `audit_logs` records organization-scoped administrative and data-changing
+  events with an optional actor, role and deterministic event key.
+- `clerk_webhook_events` stores the durable webhook state machine, payload hash,
+  retry metadata and processing status.
+- `membership_reconciliation_runs` records complete Clerk membership syncs so an
+  incomplete listing cannot revoke access.
+- `organization_id` is added, backfilled for the legacy organization and made
+  NOT NULL on import batches, invoices, payments, reconciliations, results,
+  exceptions, exception notes/history and import templates. Composite foreign
+  keys preserve parent-child organization consistency.
+- Tenant-scoped unique indexes replace global template-name and exception
+  reference constraints; organization/date, organization/status and
+  organization/period indexes support scoped queries.
 
 ## 7. Retention and deletion
 

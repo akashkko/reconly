@@ -1,8 +1,9 @@
 # Reconly
 
 Reconly is a lightweight, explainable financial reconciliation platform for
-small and medium-sized businesses. Upload supplier invoices and payment CSVs;
-a deterministic Rust engine matches them and reports duplicates, missing
+small and medium-sized businesses. Sign in with Clerk, work inside an
+organization, upload supplier invoices and payment CSVs; a deterministic Rust
+engine matches them and reports duplicates, missing
 payments, unmatched payments, amount/date/supplier/currency discrepancies and
 ambiguous matches. Every finding carries its matching evidence.
 
@@ -16,25 +17,44 @@ ambiguous matches. Every finding carries its matching evidence.
 
 ## What it does
 
-1. Upload invoice and payment CSV files.
-2. Map columns and validate/normalise the records.
-3. Run deterministic matching with a configurable date window and amount
+1. Sign in with Clerk, then create or join an organization.
+2. Upload invoice and payment CSV files.
+3. Map columns and validate/normalise the records.
+4. Run deterministic matching with a configurable date window and amount
    tolerance.
-4. Review matches, discrepancies, duplicates, missing/unmatched records and
+5. Review matches, discrepancies, duplicates, missing/unmatched records and
    ambiguous candidates.
-5. Use the Home analytics view to track matched value, activity, exceptions and
+6. Use the Home analytics view to track matched value, activity, exceptions and
    monthly performance by currency.
-6. Search every invoice, payment, reconciliation, exception and supplier; filter
+7. Search every invoice, payment, reconciliation, exception and supplier; filter
    by currency, date, amount, period and status.
-7. Work the exception inbox: assign status, add investigation notes and keep a
+8. Work the exception inbox: assign status, add investigation notes and keep a
    full audit history.
-8. Reuse import mappings, inspect import history and prevent accidental
+9. Reuse import mappings, inspect import history and prevent accidental
    duplicate uploads with SHA-256 detection.
-9. Track reporting periods and compare two runs side by side.
-10. Download currency-isolated CSV, Excel and PDF reports, or export the
+10. Track reporting periods and compare two runs side by side.
+11. Download currency-isolated CSV, Excel and PDF reports, or export the
    audit-ready CSV with criteria evidence.
-11. Switch the interface between English and Bahasa Melayu, and choose light,
+12. Switch the interface between English and Bahasa Melayu, and choose light,
    dark or system colour mode from the header.
+
+### Authentication and organizations
+
+Clerk owns sign-in, sign-up, email verification, password recovery, sessions and
+organization membership. Reconly owns the five application roles (`OWNER`,
+`ADMIN`, `FINANCE_MANAGER`, `FINANCE_EXECUTIVE`, `VIEWER`) and enforces them in
+the Rust API.
+
+Every business route requires a verified Clerk session and an active local
+organization membership. All imports, invoices, payments, reconciliations,
+results, exceptions, notes, templates and audit records are scoped to one
+organization. Cross-organization IDs return `404`; they never fall back to a
+global query.
+
+The first organization owner is established only by the verified Clerk
+organization creator through the explicit onboarding request. Webhook delivery
+cannot grant ownership. See
+[ADR-0005](docs/decisions/ADR-0005-authentication-and-tenancy.md).
 
 Money is handled with `rust_decimal` end to end. The default display currency is
 MYR; USD, EUR, INR and GBP are accepted and reconciled independently. In the
@@ -84,10 +104,12 @@ amounts across currencies.
 
 ```mermaid
 flowchart LR
-    Web["React dashboard\napps/web"] -->|REST /api/v1| API["Axum API\napps/api"]
-    API --> Core["reconciliation-core\npure Rust engine"]
-    API --> DB[("PostgreSQL 16")]
-    API --> OpenAPI["OpenAPI + Swagger UI\n/docs"]
+    Web["React dashboard<br/>apps/web"] -->|"REST /api/v1 + Clerk token"| API["Axum API<br/>apps/api"]
+    Web -->|"sign in"| Clerk["Clerk<br/>identity + organizations"]
+    API -->|"verify JWT"| Clerk
+    API --> Core["reconciliation-core<br/>pure Rust engine"]
+    API --> DB[("PostgreSQL 16<br/>Neon")]
+    API --> OpenAPI["OpenAPI + Swagger UI<br/>/docs (local only)"]
 ```
 
 - `crates/reconciliation-core` — CSV parsing, normalisation, matching,
@@ -113,11 +135,12 @@ docker compose up --build
 - Dashboard: <http://localhost:3000>
 - API liveness: <http://localhost:8080/health>
 - API readiness: <http://localhost:8080/ready>
-- Swagger UI: <http://localhost:8080/docs>
+- Swagger UI: <http://localhost:8080/docs> (local only; production docs are disabled)
 - PostgreSQL: `localhost:5433` (bound to loopback in Compose; user/password/database: `reconly`)
 
-Compose runs the separate migration command before starting the API. For a
-manual local run, execute `cargo run --bin reconly-migrate` first. Upload
+Compose runs the separate migration command before starting the API. Compose also
+uses the non-production test identity by default. For a manual local run, execute
+`cargo run --bin reconly-migrate` first. Upload
 [`sample-data/invoices.csv`](sample-data/invoices.csv) and
 [`sample-data/payments.csv`](sample-data/payments.csv) to see the full report.
 Expected findings are documented in [sample-data/README.md](sample-data/README.md).
@@ -181,14 +204,19 @@ shared webhook operator token; see [`.env.example`](.env.example) and
 | `RUST_LOG`         | `reconly_api=info` | Tracing filter                          |
 | `VITE_API_URL`     | `/api`           | Frontend API base URL                      |
 | `VITE_CLERK_PUBLISHABLE_KEY` | empty | Browser Clerk key; required for Clerk mode |
+| `VITE_AUTH_TEST_MODE` | `false` | Local/preview test build only; never production |
 | `CLERK_ISSUER` / `CLERK_SECRET_KEY` | required in production | Clerk API identity |
+| `CLERK_JWKS_URL` | derived | Optional JWKS override |
 | `CLERK_AUTHORIZED_PARTIES` | localhost origins | Comma-separated allowed `azp` values |
+| `CLERK_AUDIENCE` | empty | Optional expected JWT audience |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | required in production | Svix webhook verification |
 | `LEGACY_CLERK_ORG_ID` | optional | Clerk organization that claims legacy data |
 | `API_DOCS_ENABLED` | `false` | Local Swagger only; production stays disabled |
 | `AUTH_TEST_MODE` | `false` | Local/Compose test identity; never production |
 | `MAINTENANCE_MODE` | `false` | Blocks all business API routes during migration |
 | `OPS_ADMIN_TOKEN` | optional | Shared webhook operator token, at least 32 bytes |
+| `OPS_ADMIN_TOKEN_PREVIOUS` | optional | Previous token during rotation |
+| `WEBHOOK_PAYLOAD_ENCRYPTION_KEY` | optional | Base64 32-byte key for minimal invitation fallback |
 
 ## Testing
 

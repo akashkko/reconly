@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 | Related | [Architecture](architecture.md) · [Database design](database-design.md) · [API contract](api-contract.md) · [ADR-0002](../decisions/ADR-0002-reconciliation-engine.md) |
 
-This document traces data from an uploaded CSV to a persisted, exportable
-reconciliation report. It is the behavioural reference for the API and engine;
+This document traces data from an authenticated request and uploaded CSV to a
+persisted, exportable reconciliation report. It is the behavioural reference for the API and engine;
 where this document and the code differ, the code is authoritative and this
 document is corrected.
 
@@ -15,7 +15,10 @@ document is corrected.
 
 ```mermaid
 flowchart TD
-    A["User selects a CSV file"] --> B{"Extension and media type valid?"}
+    A0["Clerk session + active organization"] --> A["User selects a CSV file"]
+    A --> B0{"Bearer token, organization and permission valid?"}
+    B0 -- no --> E0["401 or 403"]
+    B0 -- yes --> B{"Extension and media type valid?"}
     B -- no --> E1["415 unsupported_media_type"]
     B -- yes --> C{"File at most 10 MB?"}
     C -- no --> E2["413 payload_too_large"]
@@ -25,7 +28,7 @@ flowchart TD
     F -- yes --> G["Parse each row: text, dates, amount, currency"]
     G --> H{"Any row-level errors?"}
     H -- yes --> E4["422 with row, field, message; persist nothing"]
-    H -- no --> I["Persist import batch and rows in one transaction"]
+    H -- no --> I["Persist import batch and rows in one transaction under organization_id"]
     I --> J{"Invoice and payment imports both available?"}
     J -- no --> K["Return import metadata; wait for the other side"]
     J -- yes --> L["Validate reconciliation configuration"]
@@ -41,12 +44,15 @@ flowchart TD
 
 ## 2. Upload and transport validation
 
+0. The API verifies the Clerk session, resolves the local user, active
+   organization and membership, and rejects missing/inactive tenants before
+   business validation.
 1. The client sends `multipart/form-data` to `POST /api/v1/imports` with
    `kind` (`invoice` or `payment`), `file`, and optional `mapping` and
-   `date_format`.
+   `date_format`; the request carries a Clerk bearer token.
 2. The API checks the file extension (`.csv`), the declared media type and the
-   total payload size (≤ 10 MB). Failure returns `unsupported_media_type` or
-   `payload_too_large` and nothing is persisted.
+   total payload size (at most 10 MB). Failure returns `unsupported_media_type`
+   or `payload_too_large` and nothing is persisted.
 3. The body is buffered in memory. The raw file is never written to disk or
    stored in the database.
 4. `mapping` is decoded into `ColumnMapping`. Unknown or malformed mapping data

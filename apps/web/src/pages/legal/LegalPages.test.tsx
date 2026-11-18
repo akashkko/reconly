@@ -29,8 +29,8 @@ describe('legal pages', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Privacy Notice' })).toBeInTheDocument();
     expect(screen.getAllByText(/Do not upload real financial records/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Version 1.1/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/13 November 2026/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Version 1.2/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/18 November 2026/i).length).toBeGreaterThan(0);
     expect(document.title).toBe('Privacy Notice | Reconly');
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toContain(
       'Privacy notice for the Reconly portfolio demo',

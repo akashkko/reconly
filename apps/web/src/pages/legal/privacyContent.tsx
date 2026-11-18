@@ -66,9 +66,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
               Jika anda memuat naik CSV, Reconly menyimpan data yang diperlukan untuk menjalankan
               demo: nama fail asal, hash fail, pemetaan lajur, medan invois dan pembayaran yang
               diimport (seperti nombor invois, nama pembekal, tarikh, jumlah, mata wang, pesanan
-              belian dan rujukan pembayaran/invois), tetapan dan hasil rekonsiliasi, serta nota dan
-              sejarah status pengecualian. Fail CSV mentah dihuraikan dan tidak disimpan sebagai
-              fail berasingan oleh aplikasi.
+              belian dan rujukan pembayaran/invois), tetapan dan hasil rekonsiliasi, serta nota
+              (termasuk ID pengarang Clerk) dan sejarah status pengecualian. Fail CSV mentah
+              dihuraikan dan tidak disimpan sebagai fail berasingan oleh aplikasi.
             </p>
             <h3>Storan pelayar</h3>
             <p>
@@ -137,16 +137,18 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
           <>
             <p>
               Data yang dimuat naik disimpan dalam PostgreSQL, sama ada dalam volum Docker Compose
-              setempat atau perkhidmatan pangkalan data yang digunakan oleh deployment. Aplikasi
-              tidak mempunyai akaun pengguna dan tidak mempunyai kawalan pemadaman atau tempoh
-              penyimpanan. Data mungkin kekal sehingga pengendali memadamkannya atau memadam
+              setempat atau perkhidmatan pangkalan data yang digunakan oleh deployment, dan
+              diasingkan mengikut organisasi. Akaun dan keahlian diurus melalui Clerk dan API
+              organisasi Reconly. Tiada aliran pemadaman akaun layan diri; hubungi penyelia untuk
+              meminta pemadaman. Data mungkin kekal sehingga pengendali memadamkannya atau memadam
               pangkalan data. Log pelayan dan pengehosan dikekalkan mengikut konfigurasi
               pengehosan/kontainer yang berkenaan, yang tidak ditetapkan atau disahkan oleh
               repositori ini.
             </p>
             <p>
               Storan localStorage kekal sehingga anda mengosongkannya dalam pelayar. Carian terkini
-              boleh dikosongkan melalui menu carian.
+              boleh dikosongkan melalui menu carian, semasa log keluar atau semasa bertukar
+              organisasi.
             </p>
           </>
         ),
@@ -178,10 +180,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         content: (
           <>
             <p>
-              Demo semasa memproses data aplikasi di Singapura, di luar Malaysia. CDN global Vercel
-              dan Google Fonts mungkin memproses metadata permintaan di lokasi lain. Pemindahan
-              rentas sempadan ini berlaku apabila anda menggunakan demo. Jangan muat naik data
-              peribadi sebenar.
+              Demo semasa memproses data aplikasi di Singapura, di luar Malaysia. CDN global Vercel,
+              Clerk dan Google Fonts mungkin memproses data di lokasi lain. Pemindahan rentas
+              sempadan ini berlaku apabila anda menggunakan demo. Jangan muat naik data peribadi
+              sebenar.
             </p>
             <p>
               <strong>Jangan muat naik data peribadi sebenar ke demo ini.</strong>
@@ -222,10 +224,10 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
               dan minta pemadaman.
             </p>
             <p>
-              Oleh kerana muat naik tidak terikat kepada akaun, kami mungkin tidak dapat mengenal
-              pasti atau memadam penyerahan tanpa nama tertentu. Tertakluk kepada undang-undang yang
-              terpakai, hak PDPA mungkin termasuk akses, pembetulan, penarikan persetujuan dan
-              pemadaman; permintaan akan diuruskan secara usaha terbaik untuk demo ini.
+              Oleh kerana muat naik dikaitkan dengan organisasi dan akaun, penyelia mungkin dapat
+              mengenal pasti data berkenaan. Tertakluk kepada undang-undang yang terpakai, hak PDPA
+              mungkin termasuk akses, pembetulan, penarikan persetujuan dan pemadaman; permintaan
+              akan diuruskan secara usaha terbaik untuk demo ini.
             </p>
           </>
         ),
@@ -333,8 +335,9 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             If you upload a CSV, Reconly stores the data needed to run the demo: original filename,
             file hash, column mapping, imported invoice and payment fields (such as invoice number,
             supplier name, dates, amount, currency, purchase order and payment/invoice references),
-            reconciliation settings and results, and exception notes and status history. The raw CSV
-            file is parsed and is not retained as a separate file by the application.
+            reconciliation settings and results, and exception notes (including the Clerk author
+            ID) and status history. The raw CSV file is parsed and is not retained as a separate
+            file by the application.
           </p>
           <h3>Browser storage</h3>
           <p>
@@ -401,14 +404,16 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         <>
           <p>
             Uploaded data is stored in PostgreSQL, either in a local Docker Compose volume or in the
-            database service used by the deployment. The application has no user accounts and no
-            deletion or retention controls. Data may remain until the operator removes it or deletes
-            the database. Server and hosting logs are retained according to the relevant
-            hosting/container configuration, which this repository does not set or verify.
+            database service used by the deployment, scoped to an organization. Accounts and
+            memberships are managed through Clerk and the Reconly organization APIs. There is no
+            self-service account-deletion workflow; contact the maintainer to request deletion. Data
+            may remain until the operator removes it or deletes the database. Server and hosting logs
+            are retained according to the relevant hosting/container configuration, which this
+            repository does not set or verify.
           </p>
           <p>
             Browser localStorage remains until you clear it in your browser. Recent searches can be
-            cleared through the search menu.
+            cleared through the search menu, on sign-out or on organization switch.
           </p>
         </>
       ),
@@ -440,7 +445,7 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
         <>
           <p>
             The current demo processes application data in Singapore, outside Malaysia. Vercel's
-            global CDN and Google Fonts may process request metadata in other locations. This
+            global CDN, Clerk and Google Fonts may process data in other locations. This
             cross-border processing occurs when you use the demo. Do not upload real personal data.
           </p>
           <p>
@@ -479,8 +484,8 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             repository issue tracker without repeating the data, and request deletion.
           </p>
           <p>
-            Because uploads are not tied to accounts, we may not be able to identify or remove a
-            specific anonymous submission. Subject to applicable law, PDPA rights may include
+            Because uploads are associated with an organization and an account, the maintainer may
+            be able to identify the relevant data. Subject to applicable law, PDPA rights may include
             access, correction, withdrawal of consent and deletion; requests are handled on a
             best-efforts basis for this demo.
           </p>

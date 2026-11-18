@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.1 |
-| Effective date | 13 November 2026 |
+| Version | 1.2 |
+| Effective date | 18 November 2026 |
 | Status | Portfolio/demo terms |
 | Review status | Not legal advice; professional review required before commercial use |
 
@@ -37,8 +37,10 @@ the demo, upload malware, or misrepresent Reconly as your own product or imply e
 ## 4. Uploaded content and public exposure
 
 You are responsible for ensuring you have the rights and lawful basis to provide any content you
-upload. The demo has no authentication, so a deployment may be accessible to anyone who can reach it,
-and uploaded content may be viewed, modified, exported or deleted by others.
+upload. Reconly uses Clerk for authentication and organization-scoped access, and uploaded content
+is normally limited to members of the active organization. The demo is still a portfolio project:
+do not treat uploaded content as confidential, and do not upload real financial records or personal
+data.
 
 If you upload content despite this restriction, you grant the project maintainer a limited licence to
 host, process, display and export it solely to operate the demo. You acknowledge that no

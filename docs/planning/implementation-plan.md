@@ -111,7 +111,7 @@ against the real API, with readable explanations and responsive layouts. Met.
 | Documentation and changelog | Complete | README, docs, changelog updated |
 | Browser E2E automation | Complete | Playwright critical path green against Compose |
 | Local backup/restore drill | Complete | Row counts verified in an isolated database |
-| Railway/Vercel deployment | Outstanding | Guide complete; requires account credentials/CLI |
+| Render/Neon/Vercel deployment | Complete | Authenticated deployment live; Clerk production instance remains a follow-up |
 | Hosted backup restore | Outstanding | Requires hosting environment |
 | Tagged v0.1.0 release | Outstanding | After deployment and hosted-backup gate |
 
@@ -134,6 +134,8 @@ bash scripts/restore-drill.sh
 
 ## 9. Scope guardrails
 
-Do not add authentication, multi-tenancy, bank/ERP integrations, OCR, payment
-execution, microservices, Kubernetes, queues, LLM features, FX conversion or
-floating-point money without an accepted ADR and explicit scope trade-off.
+Authentication and organization multi-tenancy are now implemented under
+ADR-0005. Do not change the tenancy model or add bank/ERP integrations, OCR,
+payment execution, microservices, Kubernetes, queues, LLM features, FX
+conversion or floating-point money without an accepted ADR and explicit scope
+trade-off.

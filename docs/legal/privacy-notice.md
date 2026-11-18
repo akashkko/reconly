@@ -2,8 +2,8 @@
 
 | Field | Value |
 | --- | --- |
-| Version / Versi | 1.1 |
-| Effective date / Tarikh berkuat kuasa | 13 November 2026 |
+| Version / Versi | 1.2 |
+| Effective date / Tarikh berkuat kuasa | 18 November 2026 |
 | Status | Portfolio demo / Demo portfolio |
 | Languages | English and Bahasa Malaysia |
 | Review status | Not legal advice; professional review required / Bukan nasihat guaman; semakan profesional diperlukan |
@@ -24,8 +24,8 @@ oleh peguam. Tiada alamat perniagaan berdaftar atau wakil sah didakwa.
 account details, payment card data or information you are not authorised to disclose.** Use only
 the synthetic sample data in `sample-data/` or other fictional records.
 
-The demo may be publicly accessible and has no user accounts or authentication. Anyone who can
-reach the demo may be able to view, change, export or delete its data. Do not treat an upload as
+The demo uses Clerk for sign-in, sessions and organization identity. Business data is scoped to the
+active organization and limited to signed-in organization members. Do not treat an upload as
 private or confidential.
 
 ### Information collected
@@ -37,15 +37,20 @@ private or confidential.
   references.
 - **Demo uploads:** original filename, file hash, column mapping, imported invoice/payment fields
   (invoice number, supplier name, dates, amount, currency, purchase order and payment/invoice
-  references), reconciliation settings/results, exception notes and status history. The raw CSV is
-  parsed and is not retained as a separate file by the application.
-- **Browser storage:** `reconly.theme`, `reconly.language` and up to five `reconly.recent-searches`
-  entries in localStorage. Recent searches may contain supplier names or other text you type. These
-  values remain in the browser and are not sent to the API except when you submit a search.
+  references), reconciliation settings/results, exception notes (including the Clerk author ID)
+  and status history. The raw CSV is parsed and is not retained as a separate file by the
+  application.
+- **Browser storage:** `reconly.theme`, `reconly.language` and up to five
+  `reconly.recent-searches:<user>:<organization>` entries in localStorage. Recent searches are
+  stored separately for each signed-in user and organization and may contain supplier names or
+  other text you type. These values remain in the browser and are not sent to the API except when
+  you submit a search.
 - **Google Fonts:** the app requests Inter and IBM Plex Mono from Google. Google receives your IP
   address and browser request headers. Reconly does not control Google's processing.
-- **No accounts, analytics or advertising:** the current app has no user accounts, analytics
-  scripts, advertising pixels or cross-site tracking, and does not set application cookies.
+- **Account and organization data:** Clerk processes your email address, name, profile image,
+  sign-in/session data, organization membership and invitations. Reconly stores a local user record
+  linked to your Clerk user ID, your organization role, exception note author IDs and audit events.
+  The app does not include analytics scripts, advertising pixels or cross-site tracking.
 
 ### Why information is used
 
@@ -63,42 +68,44 @@ uploaded data. Do not upload data without a lawful basis.
 ### Storage, retention and deletion
 
 Uploaded data is stored in PostgreSQL, either in a local Docker Compose volume or in the deployment's
-database service. There are no user accounts and no deletion or retention controls in the
-application. Data may remain until the operator removes it or deletes the database. Server and
-hosting logs follow the relevant hosting/container configuration, which this repository does not set
-or verify. Browser localStorage remains until cleared; recent searches can be cleared in the search
-menu.
+database service, scoped to an organization. Accounts and memberships are managed through Clerk and
+the Reconly organization APIs. There is no self-service account-deletion workflow; contact the
+maintainer to request deletion. Data may remain until the operator removes it or deletes the
+database. Server and hosting logs follow the relevant hosting/container configuration, which this
+repository does not set or verify. Browser localStorage remains until cleared; recent searches can
+be cleared in the search menu, on sign-out or on organization switch.
 
 ### Sharing and third parties
 
 The current demo uses a Vercel frontend in region sin1 (Singapore), a Render API in Singapore
-(Southeast Asia), and a Neon PostgreSQL database in Asia Pacific (Singapore). Vercel, Render and Neon
-process data as hosting providers. Google Fonts is used for font delivery. GitHub hosts the source
-repository and processes information when you use its issue tracker. Reconly does not sell personal
-data or share it for advertising.
+(Southeast Asia), and a Neon PostgreSQL database in Asia Pacific (Singapore). Clerk provides
+authentication and organization membership. Vercel, Render, Neon and Clerk process data as service
+providers. Google Fonts is used for font delivery. GitHub hosts the source repository and processes
+information when you use its issue tracker. Reconly does not sell personal data or share it for
+advertising.
 
 ### Cross-border processing
 
-The current demo processes application data in Singapore, outside Malaysia. Vercel's global CDN and
-Google Fonts may process request metadata in other locations. This cross-border processing occurs
-when you use the demo. Do not upload real personal data to this demo.
+The current demo processes application data in Singapore, outside Malaysia. Vercel's global CDN,
+Clerk and Google Fonts may process data in other locations. This cross-border processing occurs when
+you use the demo. Do not upload real personal data to this demo.
 
 ### Security
 
-Reconly uses a 10 MB upload limit, a 10,000-row CSV limit, server-side CSV validation, parameterised
-SQL, export formula neutralisation, non-root containers and web security headers. There is no
-authentication, rate limiting, malware scanning or application-level encryption-at-rest guarantee.
-CORS is not access control. See the Security and Data Handling document for actual controls and
-known gaps.
+Reconly uses Clerk authentication and organization-scoped role checks, a 10 MB upload limit, a
+10,000-row CSV limit, server-side CSV validation, parameterised SQL, export formula neutralisation,
+non-root containers and web security headers. There is no application-level rate limiting, malware
+scanning or encryption-at-rest guarantee. CORS is not access control. See the Security and Data
+Handling document for actual controls and known gaps.
 
 ### Your choices and rights
 
 You can avoid uploading data, clear localStorage and use fictional search terms. If you accidentally
 submit personal data, contact the maintainer immediately through the repository issue tracker
-without repeating the data, and request deletion. Because uploads are not tied to accounts, a specific
-anonymous submission may not be identifiable. Subject to applicable law, PDPA rights may include
-access, correction, withdrawal of consent and deletion; requests are handled on a best-efforts basis
-for this demo.
+without repeating the data, and request deletion. Uploads are associated with an organization and an
+account, so the maintainer may be able to identify the relevant data. Subject to applicable law, PDPA
+rights may include access, correction, withdrawal of consent and deletion; requests are handled on a
+best-efforts basis for this demo.
 
 ### Children, changes and language
 
@@ -122,9 +129,9 @@ public issue for a suspected vulnerability.
 bank, data kad pembayaran atau maklumat yang anda tidak dibenarkan dedahkan.** Gunakan hanya data
 sintetik dalam `sample-data/` atau rekod rekaan lain.
 
-Demo mungkin boleh diakses secara awam dan tidak mempunyai akaun pengguna atau pengesahan. Sesiapa
-yang boleh mencapai demo mungkin boleh melihat, mengubah, mengeksport atau memadam data. Jangan
-anggap muat naik sebagai peribadi atau sulit.
+Demo menggunakan Clerk untuk daftar masuk, sesi dan identiti organisasi. Data perniagaan diasingkan
+mengikut organisasi aktif dan terhad kepada ahli organisasi yang telah daftar masuk. Jangan anggap
+sebarang muat naik sebagai peribadi atau sulit.
 
 ### Maklumat yang dikumpul
 
@@ -137,14 +144,18 @@ anggap muat naik sebagai peribadi atau sulit.
   diimport (nombor invois, nama pembekal, tarikh, jumlah, mata wang, pesanan belian dan rujukan
   pembayaran/invois), tetapan/hasil rekonsiliasi, nota pengecualian dan sejarah status. CSV mentah
   dihuraikan dan tidak disimpan sebagai fail berasingan.
-- **Storan pelayar:** `reconly.theme`, `reconly.language` dan sehingga lima `reconly.recent-searches`
-  dalam localStorage. Carian terkini boleh mengandungi nama pembekal atau teks yang anda taip.
-  Nilai ini kekal dalam pelayar dan tidak dihantar kepada API kecuali apabila anda menyerahkan
-  carian.
+- **Storan pelayar:** `reconly.theme`, `reconly.language` dan sehingga lima
+  `reconly.recent-searches:<user>:<organization>` dalam localStorage. Carian terkini disimpan
+  secara berasingan bagi setiap pengguna dan organisasi yang daftar masuk, dan boleh mengandungi
+  nama pembekal atau teks yang anda taip. Nilai ini kekal dalam pelayar dan tidak dihantar kepada
+  API kecuali apabila anda menyerahkan carian.
 - **Google Fonts:** aplikasi meminta Inter dan IBM Plex Mono daripada Google. Google menerima alamat
   IP dan pengepala permintaan pelayar anda. Reconly tidak mengawal pemprosesan Google.
-- **Tiada akaun, analitik atau pengiklanan:** aplikasi semasa tidak mempunyai akaun pengguna, skrip
-  analitik, piksel pengiklanan atau penjejakan merentas laman, dan tidak menetapkan kuki aplikasi.
+- **Data akaun dan organisasi:** Clerk memproses alamat e-mel, nama, imej profil, data
+  daftar masuk/sesi, keahlian organisasi dan jemputan anda. Reconly menyimpan rekod pengguna
+  setempat yang dikaitkan dengan ID pengguna Clerk, peranan organisasi, ID pengarang nota
+  pengecualian dan peristiwa audit. Aplikasi tidak mengandungi skrip analitik, piksel pengiklanan
+  atau penjejakan merentas laman.
 
 ### Tujuan, asas undang-undang dan penyimpanan
 
@@ -158,37 +169,41 @@ mengendalikan dan melindungi demo portfolio, dan kewajipan undang-undang. Tiada 
 didakwa untuk data yang dimuat naik. Jangan muat naik data tanpa asas sah.
 
 Data disimpan dalam PostgreSQL, sama ada dalam volum Docker Compose setempat atau perkhidmatan
-pangkalan data deployment. Tiada akaun pengguna dan tiada kawalan pemadaman atau tempoh penyimpanan
-dalam aplikasi. Data mungkin kekal sehingga pengendali memadamkannya atau memadam pangkalan data.
-Log pelayan dan pengehosan mengikut konfigurasi pengehosan/kontainer yang berkenaan, yang tidak
-ditetapkan atau disahkan oleh repositori ini. Storan localStorage kekal sehingga dikosongkan;
-carian terkini boleh dikosongkan melalui menu carian.
+pangkalan data deployment, dan diasingkan mengikut organisasi. Akaun dan keahlian diurus melalui
+Clerk dan API organisasi Reconly. Tiada aliran pemadaman akaun layan diri; hubungi penyelia untuk
+meminta pemadaman. Data mungkin kekal sehingga pengendali memadamkannya atau memadam pangkalan
+data. Log pelayan dan pengehosan mengikut konfigurasi pengehosan/kontainer yang berkenaan, yang
+tidak ditetapkan atau disahkan oleh repositori ini. Storan localStorage kekal sehingga dikosongkan;
+carian terkini boleh dikosongkan melalui menu carian, semasa log keluar atau semasa bertukar
+organisasi.
 
 ### Perkongsian, pemindahan rentas sempadan dan keselamatan
 
 Demo semasa menggunakan frontend Vercel di wilayah sin1 (Singapura), API Render di Singapura (Asia
-Tenggara) dan pangkalan data Neon PostgreSQL di Asia Pasifik (Singapura). Vercel, Render dan Neon
-memproses data sebagai penyedia pengehosan. Google Fonts digunakan untuk penghantaran fon. GitHub
-mengehoskan repositori sumber dan memproses maklumat apabila anda menggunakan penjejak isunya.
-Reconly tidak menjual data peribadi atau berkongsinya untuk pengiklanan.
+Tenggara) dan pangkalan data Neon PostgreSQL di Asia Pasifik (Singapura). Clerk menyediakan
+pengesahan dan keahlian organisasi. Vercel, Render, Neon dan Clerk memproses data sebagai penyedia
+perkhidmatan. Google Fonts digunakan untuk penghantaran fon. GitHub mengehoskan repositori sumber dan
+memproses maklumat apabila anda menggunakan penjejak isunya. Reconly tidak menjual data peribadi atau
+berkongsinya untuk pengiklanan.
 
-Demo semasa memproses data aplikasi di Singapura, di luar Malaysia. CDN global Vercel dan Google
-Fonts mungkin memproses metadata permintaan di lokasi lain. Pemindahan rentas sempadan ini berlaku
-apabila anda menggunakan demo. Jangan muat naik data peribadi sebenar.
+Demo semasa memproses data aplikasi di Singapura, di luar Malaysia. CDN global Vercel, Clerk dan
+Google Fonts mungkin memproses data di lokasi lain. Pemindahan rentas sempadan ini berlaku apabila
+anda menggunakan demo. Jangan muat naik data peribadi sebenar.
 
-Reconly menggunakan had muat naik 10 MB, had 10,000 baris CSV, pengesahan CSV pelayan, SQL
-berparameter, pengelakan formula eksport, kontainer bukan root dan pengepala keselamatan web. Tiada
-pengesahan, had kadar, pengimbasan perisian hasad atau jaminan penyulitan data-semasa-rehat pada
-peringkat aplikasi. CORS bukan kawalan akses. Lihat dokumen Keselamatan dan Pengendalian Data.
+Reconly menggunakan pengesahan Clerk dan semakan peranan berperingkat organisasi, had muat naik
+10 MB, had 10,000 baris CSV, pengesahan CSV pelayan, SQL berparameter, pengelakan formula eksport,
+kontainer bukan root dan pengepala keselamatan web. Tiada had kadar, pengimbasan perisian hasad atau
+jaminan penyulitan data-semasa-rehat pada peringkat aplikasi. CORS bukan kawalan akses. Lihat
+dokumen Keselamatan dan Pengendalian Data.
 
 ### Pilihan, hak, kanak-kanak dan perubahan
 
 Anda boleh mengelakkan muat naik, mengosongkan localStorage dan menggunakan istilah carian rekaan.
 Jika anda secara tidak sengaja menyerahkan data peribadi, hubungi penyelia segera melalui penjejak
-isu repositori tanpa mengulangi data tersebut, dan minta pemadaman. Oleh kerana muat naik tidak
-terikat kepada akaun, penyerahan tanpa nama tertentu mungkin tidak dapat dikenal pasti. Tertakluk
-kepada undang-undang, hak PDPA mungkin termasuk akses, pembetulan, penarikan persetujuan dan
-pemadaman; permintaan diuruskan secara usaha terbaik untuk demo ini.
+isu repositori tanpa mengulangi data tersebut, dan minta pemadaman. Muat naik dikaitkan dengan
+organisasi dan akaun, jadi penyelia mungkin dapat mengenal pasti data berkenaan. Tertakluk kepada
+undang-undang, hak PDPA mungkin termasuk akses, pembetulan, penarikan persetujuan dan pemadaman;
+permintaan diuruskan secara usaha terbaik untuk demo ini.
 
 Demo tidak ditujukan kepada kanak-kanak. Notis ini boleh dikemas kini; versi dan tarikh berkuat
 kuasa akan berubah. Versi bahasa Inggeris dan Bahasa Malaysia bertujuan menerangkan amalan yang

@@ -7,7 +7,7 @@ Monetary values are **decimal strings** (`"1200.00"`) in every JSON payload.
 > active organization membership. Organization scope comes from the verified
 > Clerk token; production API documentation is disabled. See
 > [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
-> migration has not been executed.
+> migration has been applied and validated.
 
 ## Errors
 
