@@ -110,6 +110,44 @@ const MALAY: Record<string, string> = {
   'Row {row}': 'Baris {row}',
   CSV: 'CSV',
   'Import anyway': 'Import juga',
+  Source: 'Sumber',
+  'Choose a PDF document': 'Pilih dokumen PDF',
+  'Drag and drop a .pdf file, or browse. Maximum 10 MB and 25 pages.':
+    'Seret dan lepas fail .pdf, atau semak imbas. Maksimum 10 MB dan 25 halaman.',
+  'reading PDF…': 'membaca PDF…',
+  '{count} pages': '{count} halaman',
+  'Extracting text and preparing the review…':
+    'Mengekstrak teks dan menyediakan semakan…',
+  'Import duplicate PDF': 'Import PDF pendua',
+  OCR: 'OCR',
+  Mixed: 'Campuran',
+  Text: 'Teks',
+  '{count} extracted rows': '{count} baris diekstrak',
+  'This PDF has already been imported. Confirm to import it again.':
+    'PDF ini telah diimport. Sahkan untuk mengimportnya sekali lagi.',
+  'No rows were extracted. Choose another PDF or enter the data in a CSV.':
+    'Tiada baris diekstrak. Pilih PDF lain atau masukkan data dalam CSV.',
+  Page: 'Halaman',
+  'Highlighted fields need review before import.':
+    'Medan yang diserlahkan perlu disemak sebelum import.',
+  'Importing…': 'Mengimport…',
+  'Confirm import': 'Sahkan import',
+  'Remove row': 'Buang baris',
+  'Upload a PDF invoice or payment document, review the extracted fields, then confirm the import.':
+    'Muat naik dokumen invois atau pembayaran PDF, semak medan yang diekstrak, kemudian sahkan import.',
+  'Upload invoice and payment CSVs or PDFs, reuse column mappings and inspect every import before it feeds a reconciliation.':
+    'Muat naik CSV atau PDF invois dan pembayaran, guna semula pemetaan lajur dan semak setiap import sebelum ia digunakan untuk rekonsiliasi.',
+  'Upload a CSV or PDF from the Upload tab to start building import history.':
+    'Muat naik CSV atau PDF dari tab Muat naik untuk mula membina sejarah import.',
+  duplicate_import: 'PDF pendua telah dikesan.',
+  currency_inferred: 'Mata wang telah disimpulkan daripada simbol; semak nilainya.',
+  date_normalized: 'Tarikh telah dinormalkan; semak nilainya.',
+  missing_invoice_number: 'Nombor invois tiada.',
+  missing_supplier_name: 'Nama pembekal tiada.',
+  missing_invoice_date: 'Tarikh invois tiada.',
+  missing_amount: 'Jumlah tiada.',
+  missing_currency: 'Mata wang tiada.',
+  missing_payment_date: 'Tarikh pembayaran tiada.',
   'Search invoices, payments, exceptions and reconciliations':
     'Cari invois, pembayaran, pengecualian dan rekonsiliasi',
   'Search invoices, payments, exceptions…': 'Cari invois, pembayaran, pengecualian…',

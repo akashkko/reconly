@@ -21,6 +21,8 @@ import type {
   OrganizationInvitation,
   OrganizationInvitationList,
   OrganizationMember,
+  PdfPreviewResponse,
+  PdfReviewRow,
   ReconciliationComparison,
   ReconciliationDetail,
   ReconciliationListItem,
@@ -300,6 +302,58 @@ export async function createImport(
   }
 
   return request<ImportBatch>('/v1/imports', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function previewPdfImport(
+  kind: ImportKind,
+  file: File,
+): Promise<PdfPreviewResponse> {
+  const form = new FormData();
+  form.append('kind', kind);
+  form.append('file', file);
+  return request<PdfPreviewResponse>('/v1/imports/pdf/preview', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function confirmPdfImport(
+  kind: ImportKind,
+  file: File,
+  rows: PdfReviewRow[],
+  extractionMethod: 'text' | 'ocr' | 'mixed',
+  forceDuplicate = false,
+): Promise<ImportBatch> {
+  const form = new FormData();
+  form.append('kind', kind);
+  form.append('file', file);
+  form.append(
+    'rows',
+    JSON.stringify(
+      rows.map((row) => ({
+        row_index: row.row_index,
+        source_page: row.source_page,
+        invoice_number: row.invoice_number,
+        supplier_name: row.supplier_name,
+        invoice_date: row.invoice_date,
+        due_date: row.due_date,
+        amount: row.amount,
+        currency: row.currency,
+        purchase_order: row.purchase_order,
+        payment_reference: row.payment_reference,
+        payment_date: row.payment_date,
+        invoice_reference: row.invoice_reference,
+      })),
+    ),
+  );
+  form.append('extraction_method', extractionMethod);
+  if (forceDuplicate) {
+    form.append('force_duplicate', 'true');
+  }
+  return request<ImportBatch>('/v1/imports/pdf', {
     method: 'POST',
     body: form,
   });
