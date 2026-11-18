@@ -1,0 +1,49 @@
+NORTHSTAR INDUSTRIAL SUPPLIES SDN. BHD.
+Company No. 201901028476 (1338345-M)                                                       PAYMENT ADVICE
+No. 18, Jalan Teknologi 3/6, Taman Sains Selangor 1
+Kota Damansara, 47810 Petaling Jaya, Selangor, Malaysia
+Tel: +603-6142 8800 | accounts@northstar-industrial.example
+
+
+   TRANSFER CONFIRMATION • 12 NOVEMBER 2026
+
+
+
+   PAYMENT STATUS: SUCCESSFUL
+
+ TRANSFER COMPLETED
+ Payer-side transfer record                                                                                       MYR 12,549.60
+
+ PAYMENT DETAILS                                                          BENEFICIARY DETAILS
+
+ Payer: Meridian Facilities Management Sdn. Bhd.                          Payee: Northstar Industrial Supplies Sdn. Bhd.
+ Company No.: 201701014892 (1229672-A)                                    Bank: Maybank Berhad
+ Payment date: 12 Nov 2026                                                Account: **** **** 6732
+ Time: 10:42:18 MYT                                                       Beneficiary reference: INV-2026-1048
+ Payment reference: MFM-TRX-261112-0842                                   Amount transferred: MYR 12,549.60
+ Invoice reference: INV-2026-1048                                         Status: Successful
+ Method: DuitNow / IBG transfer
+ Currency: MYR
+
+
+
+   PAYMENT ALLOCATION
+
+ Invoice Number                   Invoice Date                 Amount Paid (MYR)                          Outstanding (MYR)
+
+ INV-2026-1048                    5 Nov 2026                   12,549.60                                  0.00
+
+
+
+   Remittance note
+   Payment is allocated in full against supplier invoice INV-2026-1048. Please contact the payer's Accounts Payable
+   department if the payment cannot be identified or allocated.
+
+
+   This is a synthetic test record, not a document issued by a bank. It does not prove that funds were received or settled by the beneficiary.
+
+
+
+
+  SYNTHETIC TEST DOCUMENT • NOT A REAL TRANSACTION                                                                                       Page 1
+
