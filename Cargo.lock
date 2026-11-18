@@ -2130,6 +2130,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "subtle",
+ "tempfile",
  "thiserror",
  "tokio",
  "tower",
@@ -2139,6 +2140,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+ "wait-timeout",
 ]
 
 [[package]]

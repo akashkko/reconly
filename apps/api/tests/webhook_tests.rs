@@ -20,6 +20,8 @@ fn state(pool: PgPool) -> AppState {
         max_csv_rows: 1_000,
         cors_allowed_origins: vec![HeaderValue::from_static("http://localhost:5173")],
         auth: AuthState::test(),
+        pdf_engine: None,
+        pdf_limits: reconly_api::pdf::PdfLimits::defaults(),
     }
 }
 

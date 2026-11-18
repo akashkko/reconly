@@ -93,10 +93,11 @@ pub struct PdfInput {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct PdfLimits {
     pub max_pages: u32,
     pub ocr_dpi: u32,
+    pub ocr_languages: String,
 }
 
 impl PdfLimits {
@@ -104,6 +105,7 @@ impl PdfLimits {
         Self {
             max_pages: 25,
             ocr_dpi: 300,
+            ocr_languages: "eng".to_string(),
         }
     }
 }

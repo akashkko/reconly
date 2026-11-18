@@ -42,6 +42,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         max_csv_rows: config.max_csv_rows,
         cors_allowed_origins: config.cors_allowed_origins,
         auth,
+        pdf_engine: Some(std::sync::Arc::new(reconly_api::pdf::SystemPdfEngine)),
+        pdf_limits: reconly_api::pdf::PdfLimits {
+            max_pages: config.max_pdf_pages,
+            ocr_dpi: config.pdf_ocr_dpi,
+            ocr_languages: config.pdf_ocr_languages,
+        },
     };
 
     let worker_state = state.clone();

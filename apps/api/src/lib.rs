@@ -19,6 +19,8 @@ use axum::{
     routing::get,
     Json, Router,
 };
+use std::sync::Arc;
+
 use sqlx::PgPool;
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
@@ -54,6 +56,8 @@ pub struct AppState {
     pub max_csv_rows: usize,
     pub cors_allowed_origins: Vec<HeaderValue>,
     pub auth: auth::AuthState,
+    pub pdf_engine: Option<Arc<dyn pdf::PdfEngine>>,
+    pub pdf_limits: pdf::PdfLimits,
 }
 
 #[derive(OpenApi)]
