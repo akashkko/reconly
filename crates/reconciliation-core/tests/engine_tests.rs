@@ -1,7 +1,9 @@
+use std::io::Cursor;
 use std::str::FromStr;
 
 use chrono::NaiveDate;
 use proptest::prelude::*;
+use reconciliation_core::csv_import::{parse_invoices_csv, parse_payments_csv, CsvImportOptions};
 use reconciliation_core::engine::reconcile;
 use reconciliation_core::model::{
     max_amount, InvoiceRecord, PaymentRecord, ReconciliationConfig, ReconciliationReport,
@@ -695,4 +697,214 @@ fn rejects_amounts_above_the_database_limit() {
 
     let error = reconcile(&[huge], &[], &default_config()).expect_err("amount must be rejected");
     assert!(error.to_string().contains("maximum supported amount"));
+}
+
+#[test]
+fn invoice_reference_that_normalises_to_empty_is_rejected() {
+    for number in ["#", "###", "  ", ""] {
+        let invoices = vec![invoice(number, "Acme Ltd", "2026-01-01", "100.00")];
+
+        let error = reconcile(&invoices, &[], &default_config())
+            .expect_err("an empty normalised invoice reference must be rejected");
+        assert!(
+            error.to_string().contains("reference"),
+            "unexpected error for {number:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn blank_payment_references_are_treated_as_absent() {
+    for reference in ["#", "###", "   ", "", " # "] {
+        let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+        let payments = vec![payment(
+            Some(reference),
+            Some("PAY-001"),
+            "Acme Ltd",
+            "2026-01-02",
+            "100.00",
+        )];
+
+        let report = run(&invoices, &payments);
+
+        assert_eq!(report.summary.matched, 0, "reference {reference:?}");
+        assert!(
+            report
+                .results
+                .iter()
+                .all(|result| result.status != ReconciliationStatus::Matched),
+            "reference {reference:?} must never match: {:?}",
+            report.results
+        );
+        let ambiguous = find(&report, ReconciliationStatus::AmbiguousMatch);
+        assert!(!ambiguous.criteria.invoice_reference_matched);
+        assert_eq!(ambiguous.criteria.possible_match_count, 1);
+        assert_eq!(report.summary.missing_payments, 1);
+    }
+}
+
+#[test]
+fn punctuation_keeps_references_distinct() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let mut payments = vec![payment(
+        Some("INV.001"),
+        Some("PAY-001"),
+        "Acme Ltd",
+        "2026-01-02",
+        "100.00",
+    )];
+    payments.push(payment(
+        Some("#INV-001"),
+        Some("PAY-002"),
+        "Acme Ltd",
+        "2026-01-03",
+        "100.00",
+    ));
+
+    let report = run(&invoices, &payments);
+
+    let unmatched = find(&report, ReconciliationStatus::UnmatchedPayment);
+    assert_eq!(
+        unmatched
+            .payment
+            .as_ref()
+            .and_then(|p| p.payment_reference.as_deref()),
+        Some("PAY-001")
+    );
+    assert_eq!(report.summary.matched, 1);
+    assert_eq!(report.summary.missing_payments, 0);
+}
+
+#[test]
+fn exact_reference_currency_mismatch_does_not_consume_invoice() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "1200.00")];
+    let mut wrong_currency = payment(
+        Some("INV-001"),
+        Some("PAY-001"),
+        "Acme Ltd",
+        "2026-01-02",
+        "1200.00",
+    );
+    wrong_currency.currency = "USD".to_string();
+    let correct_currency = payment(
+        Some("INV-001"),
+        Some("PAY-002"),
+        "Acme Ltd",
+        "2026-01-03",
+        "1200.00",
+    );
+
+    let report = run(&invoices, &[wrong_currency, correct_currency]);
+
+    assert_eq!(report.summary.currency_mismatches, 1);
+    assert_eq!(report.summary.matched, 1);
+    assert_eq!(report.summary.missing_payments, 0);
+    let mismatch = find(&report, ReconciliationStatus::CurrencyMismatch);
+    assert!(!mismatch.explanation.contains("matched payment"));
+    let matched = find(&report, ReconciliationStatus::Matched);
+    assert_eq!(
+        matched
+            .payment
+            .as_ref()
+            .and_then(|p| p.payment_reference.as_deref()),
+        Some("PAY-002")
+    );
+}
+
+#[test]
+fn wrong_currency_exact_reference_leaves_invoice_missing() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "1200.00")];
+    let mut wrong_currency = payment(
+        Some("INV-001"),
+        Some("PAY-001"),
+        "Acme Ltd",
+        "2026-01-02",
+        "1200.00",
+    );
+    wrong_currency.currency = "USD".to_string();
+
+    let report = run(&invoices, &[wrong_currency]);
+
+    assert_eq!(report.summary.currency_mismatches, 1);
+    assert_eq!(report.summary.matched, 0);
+    assert_eq!(report.summary.missing_payments, 1);
+}
+
+#[test]
+fn unique_reference_less_ambiguous_match_leaves_invoice_available() {
+    let invoices = vec![invoice("INV-001", "Acme Ltd", "2026-01-01", "100.00")];
+    let payments = vec![
+        payment(None, Some("PAY-001"), "Acme Ltd", "2026-01-02", "100.00"),
+        payment(
+            Some("INV-001"),
+            Some("PAY-002"),
+            "Other Ltd",
+            "2026-01-02",
+            "100.00",
+        ),
+    ];
+
+    let report = run(&invoices, &payments);
+
+    assert_eq!(report.summary.matched, 0);
+    assert_eq!(report.summary.ambiguous_matches, 1);
+    assert_eq!(report.summary.supplier_mismatches, 1);
+    assert_eq!(report.summary.missing_payments, 1);
+    assert_eq!(report.summary.unmatched_payments, 0);
+    let ambiguous = find(&report, ReconciliationStatus::AmbiguousMatch);
+    assert_eq!(ambiguous.criteria.possible_match_count, 1);
+    assert_eq!(
+        ambiguous
+            .invoice
+            .as_ref()
+            .map(|invoice| invoice.invoice_number.as_str()),
+        Some("INV-001")
+    );
+    let mismatch = find(&report, ReconciliationStatus::SupplierMismatch);
+    assert_eq!(
+        mismatch
+            .payment
+            .as_ref()
+            .and_then(|p| p.payment_reference.as_deref()),
+        Some("PAY-002")
+    );
+}
+
+#[test]
+fn csv_blank_references_are_never_matched_end_to_end() {
+    let invoice_csv = concat!(
+        "invoice_number,supplier_name,invoice_date,amount,currency\n",
+        "#,Acme Ltd,2026-01-01,100.00,GBP\n",
+        "INV-001,Acme Ltd,2026-01-01,100.00,GBP\n"
+    );
+    let invoices = parse_invoices_csv(Cursor::new(invoice_csv), &CsvImportOptions::default())
+        .expect("invoice csv parses");
+    assert_eq!(invoices.records.len(), 1);
+    assert!(invoices
+        .errors
+        .iter()
+        .any(|error| error.field.as_deref() == Some("invoice_number") && error.row == 2));
+
+    let payment_csv = concat!(
+        "payment_reference,supplier_name,payment_date,amount,currency,invoice_reference\n",
+        "PAY-001,Acme Ltd,2026-01-02,100.00,GBP,#\n",
+        "PAY-002,Acme Ltd,2026-01-02,100.00,GBP,\"   \"\n"
+    );
+    let payments = parse_payments_csv(Cursor::new(payment_csv), &CsvImportOptions::default())
+        .expect("payment csv parses");
+    assert_eq!(payments.errors.len(), 0);
+    assert_eq!(payments.records.len(), 2);
+    assert!(payments
+        .records
+        .iter()
+        .all(|record| record.invoice_reference.is_none()));
+
+    let report = reconcile(&invoices.records, &payments.records, &default_config())
+        .expect("reconciliation succeeds");
+    assert_eq!(report.summary.matched, 0);
+    assert!(report
+        .results
+        .iter()
+        .all(|result| result.status != ReconciliationStatus::Matched));
+    assert_eq!(report.summary.missing_payments, 1);
 }

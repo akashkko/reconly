@@ -8,7 +8,7 @@ use crate::model::{
     ReconciliationConfig, ReconciliationReport, ReconciliationResult, ReconciliationStatus,
     ReconciliationSummary,
 };
-use crate::normalize::{normalize_reference, normalize_supplier};
+use crate::normalize::{is_empty_reference, normalize_reference, normalize_supplier};
 
 const MAX_DATE_WINDOW_DAYS: u32 = 365;
 
@@ -83,7 +83,7 @@ pub fn reconcile(
             result
         } else if duplicate_payments[position] {
             duplicate_payment_result(payment)
-        } else if payment.invoice_reference.is_some() {
+        } else if has_usable_reference(payment) {
             match_payment(
                 invoices,
                 payment,
@@ -174,6 +174,12 @@ fn validate_inputs(
             invoice.source_row,
             &invoice.invoice_number,
         )?;
+        if normalize_reference(&invoice.invoice_number).is_empty() {
+            return Err(CoreError::InvalidInput(format!(
+                "invoice at source row {} has an empty normalised reference",
+                invoice.source_row
+            )));
+        }
         if !is_supported_currency(&invoice.currency) {
             return Err(CoreError::InvalidInput(format!(
                 "invoice '{}' has unsupported currency '{}'",
@@ -319,8 +325,16 @@ fn mark_duplicate_payments(
     duplicate
 }
 
+fn usable_reference(reference: Option<&str>) -> Option<&str> {
+    reference.filter(|value| !is_empty_reference(value))
+}
+
+fn has_usable_reference(payment: &PaymentRecord) -> bool {
+    usable_reference(payment.invoice_reference.as_deref()).is_some()
+}
+
 fn references_compatible(left: Option<&str>, right: Option<&str>) -> bool {
-    match (left, right) {
+    match (usable_reference(left), usable_reference(right)) {
         (Some(left), Some(right)) => normalize_reference(left) == normalize_reference(right),
         (None, None) => true,
         _ => false,
@@ -366,7 +380,7 @@ fn match_exact_reference(
     duplicate_invoices: &[bool],
     config: &ReconciliationConfig,
 ) -> Option<ReconciliationResult> {
-    let reference = payment.invoice_reference.as_deref()?;
+    let reference = usable_reference(payment.invoice_reference.as_deref())?;
     let candidates = invoice_index.get(&normalize_reference(reference))?;
     let available: Vec<usize> = candidates
         .iter()
@@ -383,8 +397,14 @@ fn match_exact_reference(
     }
 
     let position = exact[0];
-    consumed[position] = true;
-    Some(evaluate_pair(&invoices[position], payment, config))
+    let result = evaluate_pair(&invoices[position], payment, config);
+    if !matches!(
+        result.status,
+        ReconciliationStatus::SupplierMismatch | ReconciliationStatus::CurrencyMismatch
+    ) {
+        consumed[position] = true;
+    }
+    Some(result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -398,7 +418,7 @@ fn match_payment(
     duplicate_invoices: &[bool],
     config: &ReconciliationConfig,
 ) -> ReconciliationResult {
-    match payment.invoice_reference.as_deref() {
+    match usable_reference(payment.invoice_reference.as_deref()) {
         Some(reference) => {
             let key = normalize_reference(reference);
             let candidates = invoice_index.get(&key);
@@ -545,7 +565,6 @@ fn match_without_reference(
 
     if probable.len() == 1 {
         let position = probable[0];
-        consumed[position] = true;
         let invoice = &invoices[position];
         let day_difference = (payment.payment_date - invoice.invoice_date).num_days();
         return ReconciliationResult {
@@ -613,7 +632,7 @@ fn duplicate_payment_result(payment: &PaymentRecord) -> ReconciliationResult {
         invoice: None,
         payment: Some(payment.clone()),
         criteria: MatchCriteria {
-            invoice_reference_matched: payment.invoice_reference.is_some(),
+            invoice_reference_matched: has_usable_reference(payment),
             supplier_matched: true,
             amount_matched: true,
             currency_matched: true,

@@ -364,6 +364,45 @@ fn rejects_duplicate_normalized_headers() {
 }
 
 #[test]
+fn rejects_invoice_numbers_that_normalise_to_empty() {
+    for number in ["#", "###", " # ", "\"   \""] {
+        let csv = format!(
+            "invoice_number,supplier_name,invoice_date,amount,currency\n{number},Acme Ltd,2026-01-01,10.00,GBP\n"
+        );
+
+        let result = parse_invoices_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.records.len(), 0, "invoice number {number:?}");
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|error| error.field.as_deref() == Some("invoice_number")),
+            "invoice number {number:?} should be rejected: {:?}",
+            result.errors
+        );
+    }
+}
+
+#[test]
+fn blank_payment_invoice_references_are_imported_as_absent() {
+    for reference in ["#", "###", " # "] {
+        let csv = format!(
+            "payment_reference,supplier_name,payment_date,amount,currency,invoice_reference\nPAY-001,Acme Ltd,2026-01-02,10.00,GBP,{reference}\n"
+        );
+
+        let result = parse_payments_csv(Cursor::new(csv), &options()).expect("csv parses");
+
+        assert_eq!(result.errors.len(), 0);
+        assert_eq!(result.records.len(), 1);
+        assert_eq!(
+            result.records[0].invoice_reference, None,
+            "reference {reference:?} should be treated as absent"
+        );
+    }
+}
+
+#[test]
 fn applies_a_hard_row_cap_even_when_options_allow_more() {
     let mut csv = String::from("invoice_number,supplier_name,invoice_date,amount,currency\n");
     for index in 0..10_001 {
