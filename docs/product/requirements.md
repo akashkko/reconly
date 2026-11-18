@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP |
-| Last updated | 2026-11-12 |
-| Source of truth | Engine behaviour: `crates/reconciliation-core`; API: [api-contract.md](../architecture/api-contract.md); schema: `migrations/0001_initial.sql` |
+| Last updated | 2026-11-18 |
+| Source of truth | Engine behaviour: `crates/reconciliation-core`; API: [api-contract.md](../architecture/api-contract.md); schema: `migrations/0004_phase4_identity_tenancy.sql` |
 | Related | [PRD](PRD.md) · [User stories](user-stories.md) · [Test cases](../testing/test-cases.md) |
 
 Requirements use **FR-** for functional and **NFR-** for non-functional items.
@@ -436,6 +436,25 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 - The Findings page shows status, run date, invoice/payment reference, supplier,
   amount and explanation, and links back to the reconciliation run.
 
+## 5b. Identity and tenancy
+
+### FR-039 — Authenticated organization scope
+
+**Phase:** 4
+**Acceptance criteria**
+- The web app requires Clerk sign-in for the dashboard and business API routes.
+- The API verifies Clerk session tokens and resolves an active organization
+  membership; a user with one active membership can resolve it when the token
+  omits `org_id`.
+- Business data is scoped to the active organization; cross-tenant object IDs
+  return `404`.
+- OWNER, ADMIN, FINANCE_MANAGER, FINANCE_EXECUTIVE and VIEWER permissions are
+  enforced by the API and mirrored in the UI.
+- Organization creation, invitations, member removal, role changes, ownership
+  transfer and audit events are available through the documented APIs.
+- Production API documentation and operator tooling are disabled unless
+  explicitly configured.
+
 ## 6. Non-functional requirements
 
 ### NFR-001 — Financial precision
@@ -471,18 +490,21 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 
 **Phase:** 4
 **Acceptance criteria**
-- The system is designed for single-user, single-instance operation with up
-  to 10,000 records per side per run.
+- The system supports multiple organizations with up to 10,000 records per side
+  per reconciliation run.
 - Load beyond the stated limits is rejected at upload, not degraded silently.
 
 ### NFR-005 — Security boundary
 
-**Phase:** 2 / 4
+**Phase:** 4
 **Acceptance criteria**
-- The MVP has no authentication and is documented as unsuitable for public
-  multi-tenant exposure.
-- Deployment guidance requires restricted origins and non-public demo use.
-- Authorisation is not simulated in the UI.
+- Business routes require Clerk authentication and an active organization
+  membership.
+- Tenant isolation and fixed-role authorization are enforced by the API, not
+  only by the UI.
+- Deployment guidance requires restricted origins, protected secrets and a
+  Clerk production instance before real data is used.
+- The portfolio demo remains documented as unsuitable for real financial data.
 
 ### NFR-006 — CORS
 
@@ -625,7 +647,7 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 | 1 | FR-006, FR-007, FR-009 to FR-019, NFR-001, NFR-002 |
 | 2 | FR-001 to FR-005, FR-008, FR-010, FR-020 to FR-024, FR-031, FR-032, NFR-005 to NFR-009, NFR-013 |
 | 3 | FR-022, FR-025 to FR-030, NFR-017, NFR-018 |
-| 4 | NFR-003, NFR-004, NFR-010, NFR-012, NFR-019, NFR-021 plus release verification |
+| 4 | FR-039, NFR-003, NFR-004, NFR-005, NFR-010, NFR-012, NFR-019, NFR-021 plus release verification |
 
 User-story coverage: [user-stories.md](user-stories.md). Executable checks:
 [test-cases.md](../testing/test-cases.md).

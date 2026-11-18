@@ -9,7 +9,9 @@ or payment card data.
 
 Clerk provides authentication and organization membership. The API verifies Clerk
 session JWTs locally and enforces the five fixed Reconly roles against
-organization-scoped data. CORS is not access control. Legal and data-handling
+organization-scoped data. The portfolio demo currently uses a Clerk development
+instance; switch Vercel and Render to a Clerk production instance before
+handling real financial data. CORS is not access control. Legal and data-handling
 disclosures are available in the application under `/legal/` and in
 [`docs/legal/`](docs/legal/README.md).
 

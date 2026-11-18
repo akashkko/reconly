@@ -2,33 +2,42 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.1 |
-| Effective date | 13 November 2026 |
+| Version | 1.2 |
+| Effective date | 18 November 2026 |
 | Status | Portfolio/demo disclosure |
 | Review status | Not legal or security certification; professional review required before commercial use |
 
 ## Portfolio demo status
 
-Reconly is a portfolio and demonstration project, not a commercial production service. The current
-application is a single-user CSV workspace with no authentication or multi-tenancy. It is not
-suitable for real financial records, confidential business information or personal data.
+Reconly is a portfolio and demonstration project, not a commercial production service. It is an
+organization-scoped reconciliation workspace. Authentication, sessions and organization identity
+are provided by Clerk; Reconly applies its own organization membership and role checks to financial
+data. It is not suitable for real financial records, confidential business information or personal
+data.
 
-**Use synthetic data only.** If a public demo is exposed, a no-authentication deployment can allow
-anyone who can reach the API to read, change, export or delete its data. CORS is a browser policy, not
-access control.
+**Use synthetic data only.** Authentication limits access to signed-in organization members, but it
+does not make the demo a production system. Do not treat any upload as a confidential business
+record.
 
 ## Data flow
 
-1. A browser sends a selected CSV to the Reconly API.
-2. The API validates and parses the rows in memory.
-3. Valid records, import metadata and reconciliation results are stored in PostgreSQL.
-4. The browser retrieves results and can request CSV, XLSX or PDF exports.
+1. The browser authenticates through Clerk and sends the Clerk session token with API requests.
+2. The API verifies the token and resolves the active organization membership.
+3. A browser sends a selected CSV to the Reconly API.
+4. The API validates and parses the rows in memory.
+5. Valid records, import metadata and reconciliation results are stored in PostgreSQL with the
+   organization ID.
+6. The browser retrieves results and can request CSV, XLSX or PDF exports.
 
 The raw CSV file is not stored as a separate object. The application stores imported fields, original
 filename, file hash and column mapping. Exports are generated from stored data.
 
 ## Implemented controls
 
+- Clerk-provided sign-in, sessions and organization identity.
+- The API verifies Clerk session tokens and scopes business data to the active organization.
+- Organization membership roles and permission checks on administrative actions.
+- Append-only audit events for administrative and data-changing actions.
 - CSV extension and media-type checks, a 10 MB upload limit and a 10,000-row cap.
 - Server-side CSV validation; invalid imports persist nothing.
 - Parameterised SQLx queries.
@@ -41,13 +50,16 @@ filename, file hash and column mapping. Exports are generated from stored data.
 
 ## Known limitations and gaps
 
-- No authentication, user accounts, multi-tenancy or per-user authorisation.
+- Authentication depends on Clerk and the configured session. Reconly does not offer a local
+  password or identity provider of its own.
+- The portfolio demo currently uses a Clerk development instance; use a Clerk production instance
+  before handling real data.
 - No application-level rate limiting or request throttling.
 - No malware scanning of uploaded files; CSV is untrusted input.
 - No application-level encryption-at-rest configuration or encryption guarantee.
-- No user-facing deletion, retention or data-subject request workflow.
-- No authenticated identity in exception history; notes and status changes are not tied to a verified
-  user.
+- No self-service account deletion, retention or data-subject request workflow.
+- Exception notes record the Clerk author ID and administrative actions write audit events, but
+  there is no user-facing audit viewer or full identity display.
 - No hosted backup/restore verification. The production hosts and regions are documented; the
   providers' platform backup configuration remains unverified.
 
@@ -69,10 +81,11 @@ container or hosting configuration.
 
 The current demo is deployed with Vercel in region sin1 (Singapore) for the frontend, Render in
 Singapore (Southeast Asia) for the API, and Neon PostgreSQL in Asia Pacific (Singapore) for the
-database.
+database. Clerk provides authentication and organization membership as an external identity
+provider.
 
-Application data is therefore processed in Singapore, outside Malaysia. Vercel's global CDN and
-Google Fonts may process request metadata in other locations. Platform backup and log-retention
+Application data is therefore processed in Singapore, outside Malaysia. Vercel's global CDN, Clerk
+and Google Fonts may process data in other locations. Platform backup and log-retention
 configuration still requires operator confirmation. Reconly does not claim that data is stored in
 Malaysia.
 

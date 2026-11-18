@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Status | Portfolio/demo documents |
-| Version | 1.1 |
-| Effective date | 13 November 2026 |
+| Version | 1.2 |
+| Effective date | 18 November 2026 |
 | Public routes | `/legal/privacy`, `/legal/terms`, `/legal/cookies`, `/legal/security` |
 | Review status | Not lawyer-approved; professional review required before commercial use |
 
@@ -28,26 +28,31 @@ Do not upload real financial records, confidential business information, persona
 account details or payment card data to the public demo. Use the synthetic files in `sample-data/`
 or other fictional records only.
 
-The current application has no authentication, user accounts or per-user authorisation. A public
-deployment can allow anyone who can reach the API to read, change, export or delete data. CORS is
-not access control. The demo is not suitable for real financial data.
+The current application requires Clerk sign-in and organization membership. Business data is
+scoped to the active organization and protected by fixed roles; CORS is still not access control.
+Authentication does not make the portfolio demo suitable for real financial data, and the
+portfolio demo currently uses a Clerk development instance.
 
 ## Confirmed deployment
 
 - Frontend: Vercel, region `sin1` (Singapore), `https://reconly-mu.vercel.app`.
 - API: Render, Singapore (Southeast Asia), `https://reconly-api-1.onrender.com`.
 - Database: Neon PostgreSQL, Asia Pacific (Singapore), project `dry-glitter-70043380`.
-- Application processing occurs in Singapore, outside Malaysia. Vercel CDN and Google Fonts may
-  process request metadata outside Singapore.
+- Identity: Clerk provides authentication, sessions and organization membership. Its processing
+  locations and terms are governed by Clerk.
+- Application and database processing occurs in Singapore, outside Malaysia. Vercel CDN, Clerk and
+  Google Fonts may process data outside Singapore.
 
 ## Actual data map
 
 | Area | Current implementation |
 | --- | --- |
-| Browser preferences | `reconly.theme`, `reconly.language`, and up to five `reconly.recent-searches` entries in localStorage. No application cookies. |
+| Account and organization data | Clerk user ID, email, name, profile image, organization name/ID and membership. Reconly stores a local user record, membership role and audit events. |
+| Browser preferences | `reconly.theme`, `reconly.language`, and up to five `reconly.recent-searches:<user>:<organization>` entries in localStorage. |
+| Cookies | Clerk sets session and device cookies for authentication. Reconly does not set analytics, advertising or tracking cookies. |
 | Web server logs | Nginx access logging is enabled in the supplied image; it may record IP, time, request URL, status, referrer and user-agent. |
 | Application logs | Rust/Tracing logs at configured level; not designed to log CSV payloads, supplier names, amounts or references. |
-| Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes and status history in PostgreSQL. Raw CSV files are not retained as separate files by the application. |
+| Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes (including Clerk author ID) and status history in PostgreSQL. Raw CSV files are not retained as separate files by the application. |
 | Database | Neon PostgreSQL, Asia Pacific (Singapore), project `dry-glitter-70043380`. Local Compose uses PostgreSQL 16. |
 | Frontend hosting | Vercel region `sin1` (Singapore), `https://reconly-mu.vercel.app`. |
 | API hosting | Render, Singapore (Southeast Asia), `https://reconly-api-1.onrender.com`. |
@@ -69,8 +74,8 @@ public or commercial service:
    whether the Malay translation has been professionally reviewed.
 4. The governing-law and dispute-resolution choice for the Terms of Use.
 5. The actual retention and deletion process for uploaded demo data and logs.
-6. Whether the deployment uses edge authentication and a private network. The current deployment is
-   public and has no authentication.
+6. Whether Vercel and Render use a Clerk production instance rather than a development instance,
+   and whether Clerk's data-processing terms and retention settings are acceptable for the demo.
 
 ## Professional review
 

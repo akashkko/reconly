@@ -3,20 +3,13 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
-| Last updated | 2026-11-13 |
+| Last updated | 2026-11-18 |
 | Related | [System context](system-context.md) · [Data flow](data-flow.md) · [Database design](database-design.md) · [API contract](api-contract.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
-> **Implementation status.** The reconciliation engine in
-> `crates/reconciliation-core` is implemented and covered by 31 passing tests.
-> The API and web applications are being built in Phases 2 and 3. This document
-> describes the target architecture those components implement; it does not
-> claim they are already merged.
->
-> **Phase 4 implemented:** managed authentication and organization multi-tenancy
-> are implemented on `feature/phase-4-auth-multitenancy` per
-> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md). The production
-> database migration has not been executed and remains a separately approved
-> maintenance operation.
+> **Implementation status.** The reconciliation engine, API, web application and
+> Phase 4 authentication/organization tenancy are implemented and merged. The
+> production schema migration has been applied and validated. See
+> [ADR-0005](../decisions/ADR-0005-authentication-and-tenancy.md).
 
 ## 1. Purpose and scope
 
@@ -29,9 +22,10 @@ small:
 - one pure Rust business-logic crate,
 - one PostgreSQL database.
 
-There are no queues, background workers, caches, microservices or external
-service calls in the MVP. The design optimises for explainability, determinism,
-financial precision and a small operational surface.
+There are no separate queues, caches, microservices or worker services. Clerk
+webhook retries and membership reconciliation run as background tasks inside the
+API. The design optimises for explainability, determinism, financial precision,
+tenant isolation and a small operational surface.
 
 ## 2. Architectural principles
 
@@ -65,15 +59,19 @@ flowchart LR
     Operator["Operator / developer<br/>[Person]"]
     Reconly["Reconly<br/>[Software system]"]
     Vercel["Vercel<br/>[Hosting platform]"]
-    Railway["Railway<br/>[Hosting platform]"]
+    Render["Render<br/>[External: API hosting]"]
+    Neon["Neon<br/>[External: PostgreSQL hosting]"]
+    Clerk["Clerk<br/>[External: identity + organizations]"]
     GitHub["GitHub + Actions<br/>[Source and CI]"]
 
     User -->|"uploads CSV, reviews report"| Reconly
     Operator -->|"deploys, migrates, monitors"| Reconly
     Reconly -->|"static assets"| Vercel
-    Reconly -->|"API container + PostgreSQL"| Railway
+    Reconly -->|"API container"| Render
+    Reconly -->|"PostgreSQL"| Neon
+    Reconly -->|"identity + organizations"| Clerk
     GitHub -->|"builds and deploys"| Vercel
-    GitHub -->|"builds and deploys"| Railway
+    GitHub -->|"builds and deploys"| Render
 ```
 
 ## 4. Container and component view
@@ -84,13 +82,13 @@ flowchart TB
         Web["React + TypeScript SPA<br/>Vite · Tailwind · Lucide<br/>local shadcn-style components"]
     end
 
-    subgraph Service["API service (Railway container)"]
+    subgraph Service["API service (Render container)"]
         Api["Axum 0.8 HTTP API<br/>Tokio · Serde · Utoipa"]
         Core["reconciliation-core<br/>pure Rust library"]
         Api -->|"in-process function calls"| Core
     end
 
-    DB[("PostgreSQL 16<br/>managed by Railway")]
+    DB[("PostgreSQL 16<br/>managed by Neon")]
 
     Web -->|"HTTPS · JSON + multipart"| Api
     Api -->|"SQLx · parameterised queries"| DB
@@ -146,13 +144,13 @@ knows nothing about HTTP status codes, SQL or JSON envelopes.
 | CSV | `csv` crate | Mature RFC 4180 handling with configurable trimming |
 | Money | `rust_decimal` | Exact base-10 arithmetic; no binary floating point |
 | Database access | SQLx 0.8 | Compile-time checked, async, parameterised queries; migrations |
-| Database | PostgreSQL 16 | Reliable, managed on Railway, `NUMERIC`, `JSONB`, `UUID` |
+| Database | PostgreSQL 16 | Reliable, managed on Neon, `NUMERIC`, `JSONB`, `UUID` |
 | API docs | Utoipa | OpenAPI generated from the same types as the handlers |
 | Frontend | React + TypeScript + Vite | Fast SPA development with strict typing |
 | Styling/UI | Tailwind + local shadcn-style components + Lucide | No heavy component or state library |
 | Packaging | Docker / Docker Compose | Reproducible local database and API image |
 | CI | GitHub Actions | Format, Clippy, tests, frontend checks, Docker builds |
-| Hosting | Vercel (web) + Railway (API, PostgreSQL) | Free-tier friendly, minimal operations |
+| Hosting | Vercel (web) + Render (API) + Neon (PostgreSQL) | Free-tier friendly, minimal operations |
 
 Decisions and trade-offs are recorded in
 [ADR-0001](../decisions/ADR-0001-technology-stack.md).
@@ -259,19 +257,22 @@ flowchart LR
     Dev["Developer"] -->|push| Repo["GitHub repository"]
     Repo --> CI["GitHub Actions<br/>fmt · clippy · tests · build"]
     CI -->|deploy static build| Vercel["Vercel<br/>React SPA"]
-    CI -->|deploy container| Railway["Railway<br/>Axum API"]
-    Railway --> PG[("Railway PostgreSQL 16")]
+    CI -->|deploy container| Render["Render<br/>Axum API"]
+    Render --> PG[("Neon PostgreSQL 16")]
     Browser["User browser"] -->|HTTPS| Vercel
-    Browser -->|HTTPS + CORS| Railway
+    Browser -->|HTTPS + CORS| Render
 ```
 
 - **Frontend:** Vercel static build; SPA fallback routing; `VITE_API_URL`
   injected at build time.
-- **Backend:** Railway container from the repository Dockerfile; migrations run
-  as a release step before the new revision serves traffic.
-- **Database:** Railway PostgreSQL; connection string and TLS requirements
+- **Backend:** Render container from the repository Dockerfile. Schema
+  migrations run through the explicit `reconly-migrate` job, not API startup.
+- **Database:** Neon PostgreSQL; connection string and TLS requirements
   provided by the platform.
-- **Health:** `GET /health` drives platform health checks.
+- **Identity:** Clerk signs users in and manages organization membership; the
+  API verifies session JWTs and enforces local roles.
+- **Health:** `GET /health` is liveness; `GET /ready` verifies the schema version
+  and drives readiness checks.
 - **Rollback:** redeploy the previous image; migrations are append-only and
   backwards compatible for one cycle.
 

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP backlog |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 | Related | [PRD](PRD.md) · [Requirements](requirements.md) · [Roadmap](../planning/roadmap.md) |
 | Priority | Must = release-blocking; Should = expected for v0.1.0; Could = if time permits |
 
@@ -365,14 +365,17 @@ that releases are repeatable.
 - **Given** a bad release,
   **then** the previous version can be redeployed without schema loss.
 
-### US-032 — Understand the single-user limitation (Must, Phase 4)
+### US-032 — Understand the authenticated access model (Must, Phase 4)
 
-As an operator, I want the security limitation documented so that the MVP is
-not mistaken for a multi-tenant product.
+As an operator, I want authentication and organization isolation documented so
+that the demo is not mistaken for an unauthenticated or cross-tenant product.
 
-- **Given** the documentation,
-  **then** the absence of authentication and multi-tenancy is explicit.
-- **Then** deployment guidance prohibits public multi-tenant exposure.
+- **Given** the application,
+  **then** dashboard and business API routes require Clerk sign-in.
+- **Then** financial data is scoped to the active organization and its members,
+  with fixed roles enforced by the API.
+- **Then** deployment guidance requires production Clerk configuration and
+  prohibits real financial data in the public demo.
 
 ## Epic summary
 

@@ -5,7 +5,7 @@
 | Product | Reconly |
 | Document status | Active — MVP scope |
 | Owner | Product / Architecture |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 | Related documents | [Requirements](requirements.md) · [User stories](user-stories.md) · [Architecture](../architecture/architecture.md) · [Roadmap](../planning/roadmap.md) |
 
 ## 1. Vision
@@ -96,7 +96,7 @@ Detailed, numbered requirements with acceptance criteria live in
 | --- | --- |
 | Financial precision | `rust_decimal::Decimal` end to end; API decimal strings; DB `NUMERIC(18,2)` |
 | Performance | 10,000-row imports and a 10,000 × 10,000 reconciliation within documented targets on a small instance |
-| Security | Single-user, no authentication; restricted CORS; upload limits; parameterised SQL; no financial data in logs; export injection escaping |
+| Security | Clerk authentication; organization-scoped fixed roles; restricted CORS; upload limits; parameterised SQL; no financial data in logs; export injection escaping |
 | Reliability | Health check, idempotent migrations, atomic imports (no partial persistence on validation errors) |
 | Maintainability | `web → API → core` dependency rule; core has no HTTP or database code |
 | Accessibility | Keyboard-operable core workflow; labelled controls; WCAG 2.1 AA target |
@@ -119,7 +119,8 @@ Full statements and acceptance criteria: [requirements.md](requirements.md)
   tolerance 0–2 decimal places (default 0.00).
 - Persisted reconciliation history and detail views.
 - CSV export with spreadsheet formula-injection protection.
-- Single-user web dashboard and REST API.
+- Authenticated, organization-scoped web dashboard and REST API, with Clerk
+  sign-in and five fixed roles.
 - Docker-based local development, health endpoint and OpenAPI description.
 
 ### 7.2 Explicitly out of scope
@@ -131,7 +132,6 @@ Full statements and acceptance criteria: [requirements.md](requirements.md)
 | OCR / document ingestion | CSV-only MVP; invoices are structured exports |
 | Payment execution or approval | Reconly is not a payment product and must not move money |
 | LLM/AI features | Deterministic explainability first; see [ADR-0004](../decisions/ADR-0004-ai-integration.md) for the future advisory boundary |
-| Authentication, roles, multi-tenancy | Single-operator MVP; adding these changes the security model and data model |
 | Microservices, Kubernetes, queues, distributed processing | A single API and database comfortably handle the MVP workload |
 | Scheduled/automated runs | Manual, user-initiated reconciliation is sufficient for the MVP |
 | Multi-currency conversion | Currencies are compared exactly; no FX rates are applied |
@@ -171,7 +171,8 @@ These are release and validation targets, not measured results.
 - Invoice numbers are meaningful and stable enough to use as a reference key.
 - Payment files may omit an invoice reference; the product must handle this
   safely rather than guess.
-- Users accept that the MVP is single-user and exposes no authentication.
+- Users sign in through Clerk and work within an organization; membership and
+  role checks scope financial data.
 - Hosting free tiers are sufficient for demonstration and low-volume use.
 - The Rust engine, not the frontend, is the single source of matching truth.
 
@@ -182,27 +183,29 @@ These are release and validation targets, not measured results.
 | Users expect bank/ERP integration | Scope creep, disappointment | Explicit positioning and in-product scope copy; roadmap treats integrations as post-MVP |
 | Poor source data (missing references, inconsistent suppliers) | More manual review | Explainable statuses, ambiguous-match handling, mapping controls |
 | False confidence in "matched" | Missed fraud or error | Criteria evidence exported; matches never based on amount alone |
-| Single-user, unauthenticated deployment exposed publicly | Data exposure | Restricted CORS, documented deployment constraint, no public multi-tenant use |
+| Clerk misconfiguration or development instance exposed publicly | Access or identity risk | Verify production keys, authorized parties, webhook secret and organization mapping before real use |
 | Free-tier limits (sleep, storage, connection caps) | Demo downtime | Health checks, cold-start guidance, upgrade path documented |
 | Solo developer bandwidth (5–10 h/week) | Delayed release | Phase gates, smaller scope, no speculative features |
 
 ## 12. Release criteria (v0.1.0)
 
-- All Must requirements in [requirements.md](requirements.md) for Phases 0–3
+- All Must requirements in [requirements.md](requirements.md) for Phases 0–4
   are implemented and verified.
 - The 49 existing core tests remain green; API, frontend and E2E tests defined
   in [testing-strategy.md](../testing/testing-strategy.md) pass in CI.
 - The API contract in [api-contract.md](../architecture/api-contract.md) is
   implemented without deviation.
-- A new user can complete the journey in section 8 using `sample-data/`.
-- Deployment guide steps are reproducible on Railway and Vercel.
+- A new user can complete the journey in section 8 using `sample-data/` after
+  signing in and creating or joining an organization.
+- Deployment guide steps are reproducible on Render, Neon and Vercel.
 - No secrets, production financial data or generated artefacts are committed.
 
 ## 13. Future enhancements (post-MVP, not committed)
 
 - Optional AI advisory layer for explanation summaries and review questions,
   under the constraints of [ADR-0004](../decisions/ADR-0004-ai-integration.md).
-- Multi-user accounts with roles and audit trails.
+- Advanced authentication and enterprise identity (SSO, SCIM, custom IdPs).
+- Organization audit export and richer identity display in history.
 - Scheduled reconciliations and saved matching profiles.
 - Bank/ERP connectors and automated ingestion.
 - Configurable matching rules per organisation (still deterministic and

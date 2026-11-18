@@ -6,6 +6,29 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Clerk authentication, organization onboarding, invitations, five fixed
+  application roles, ownership transfer and organization-scoped audit events.
+- Organization-scoped financial data with composite tenant constraints and
+  cross-tenant `404` isolation.
+- Durable Clerk webhook processing, membership reconciliation and owner
+  recovery safeguards.
+- Render API, Neon PostgreSQL and Vercel frontend deployment support.
+- Vercel SPA fallback for Clerk sign-in subpaths.
+
+### Security
+
+- Local Clerk JWT verification, fixed-role authorization, tenant isolation,
+  append-only audit logging and authenticated exception attribution.
+- Legal and privacy notices updated for Clerk sessions, account data,
+  organization scoping and the development-instance limitation.
+
+### Changed
+
+- Documentation, requirements, roadmap and legal copies now describe the
+  implemented authentication and tenancy model.
+
 ## [0.1.0] — 2026-11-12
 
 ### Added

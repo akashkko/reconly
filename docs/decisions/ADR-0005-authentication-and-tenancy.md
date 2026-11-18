@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted (Phase 4 implemented; production migration not executed) |
+| Status | Accepted (Phase 4 implemented and merged; production migration applied and validated) |
 | Date | 2026-11-13 |
 | Deciders | Product / Architecture |
 | Supersedes | None |
@@ -10,10 +10,10 @@
 
 ## Context
 
-The MVP is a single-tenant, single-user deployment with no authentication. Every
-business API route and database query is global. Phase 4 must introduce user
-accounts, Clerk-managed organizations, five application roles and verified
-tenant isolation without discarding existing financial records.
+Before Phase 4, Reconly was a single-tenant, single-user deployment with no
+authentication. Every business API route and database query was global. Phase 4
+introduced user accounts, Clerk-managed organizations, five application roles
+and verified tenant isolation without discarding existing financial records.
 
 The constraints are:
 
@@ -21,7 +21,7 @@ The constraints are:
 - The Rust API must remain authoritative for application permissions.
 - Existing production data must be preserved and assigned to a legacy
   organization.
-- Production migrations require an explicit controlled process.
+- Production migrations require an explicit controlled process and maintenance window.
 - Clerk webhooks are asynchronous and may arrive out of order, be delayed,
   duplicated or fail.
 - Swagger/OpenAPI must not expose business operations publicly in production.
@@ -131,3 +131,13 @@ Trade-offs:
 | Use a Clerk user role for operator webhook access | Blurs tenant permissions with platform operations and weakens attribution boundaries |
 | Maintenance mode that blocks only writes | Reads, search, analytics and exports would remain exposed during migration |
 | Activate an organization without an Owner | Leaves an ownerless tenant and undefined recovery responsibility |
+
+## Implementation status
+
+Phase 4 is implemented on `main`. The production schema is at migration version
+4, the legacy workspace is active, all existing financial rows are assigned to
+it, and the API enforces Clerk authentication, local organization membership,
+fixed roles, tenant-scoped queries and the webhook/reconciliation recovery
+paths. Vercel uses the Clerk development instance for the portfolio demo;
+production should switch all environments to a Clerk production instance before
+handling real financial data.

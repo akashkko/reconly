@@ -55,10 +55,11 @@ const sections: LegalSection[] = [
         <li>CSV extension and media-type checks, a 10 MB upload limit and a 10,000-row cap.</li>
         <li>Server-side CSV validation; invalid imports persist nothing.</li>
         <li>
-          Clerk-provided sign-in, sessions and organization identity. The API verifies Clerk session
-          tokens and scopes business data to the active organization.
+          Clerk-provided sign-in, sessions and organization identity. The API verifies Clerk
+          session tokens and scopes business data to the active organization.
         </li>
         <li>Organization membership roles and permission checks on administrative actions.</li>
+        <li>Append-only audit events for administrative and data-changing actions.</li>
         <li>Parameterised SQLx queries for database access.</li>
         <li>CSV export formula neutralisation for spreadsheet formula prefixes.</li>
         <li>Restricted CORS origin allow-list; wildcard origins are rejected at startup.</li>
@@ -82,13 +83,17 @@ const sections: LegalSection[] = [
             Authentication depends on Clerk and the configured session. Reconly does not offer a
             local password or identity provider of its own.
           </li>
+          <li>
+            The portfolio demo currently uses a Clerk development instance; use a Clerk production
+            instance before handling real data.
+          </li>
           <li>No application-level rate limiting or request throttling.</li>
           <li>No malware scanning of uploaded files; CSV is treated as untrusted input.</li>
           <li>No application-level encryption-at-rest configuration or encryption guarantee.</li>
-          <li>No user-facing deletion, retention or data-subject request workflow.</li>
+          <li>No self-service account deletion, retention or data-subject request workflow.</li>
           <li>
-            No authenticated identity in exception history; notes and status changes are not tied to
-            a verified user.
+            Exception notes record the Clerk author ID and administrative actions write audit
+            events, but there is no user-facing audit viewer or full identity display.
           </li>
           <li>
             No hosted backup/restore verification. The production hosts and regions are documented;
@@ -130,11 +135,12 @@ const sections: LegalSection[] = [
         <p>
           The current demo is deployed with Vercel in region sin1 (Singapore) for the frontend,
           Render in Singapore (Southeast Asia) for the API, and Neon PostgreSQL in Asia Pacific
-          (Singapore) for the database.
+          (Singapore) for the database. Clerk provides authentication and organization membership
+          as an external identity provider.
         </p>
         <p>
           Application data is therefore processed in Singapore, outside Malaysia. Vercel's global
-          CDN and Google Fonts may process request metadata in other locations. Platform backup and
+          CDN, Clerk and Google Fonts may process data in other locations. Platform backup and
           log-retention configuration still requires operator confirmation. The demo does not claim
           that data is stored in Malaysia.
         </p>

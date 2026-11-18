@@ -20,11 +20,13 @@
 | --- | --- | --- | --- | --- |
 | Local | Development and tests | Vite dev server (`5173`) | `cargo run` (`8080`) | Docker Compose PostgreSQL 16 (`5433`) |
 | Preview | Pull-request review | Vercel preview deployment | Render service (optional) | Neon branch or staging database |
-| Production | MVP demo / single-user use | Vercel `sin1` (Singapore) | Render Singapore (Southeast Asia) | Neon PostgreSQL, Asia Pacific (Singapore) |
+| Production | Authenticated multi-tenant demo | Vercel `sin1` (Singapore) | Render Singapore (Southeast Asia) | Neon PostgreSQL, Asia Pacific (Singapore) |
 
 Business routes require Clerk authentication and an active organization membership.
-Production is organization-scoped; the production migration remains an explicit
-approved maintenance operation.
+Production is organization-scoped. The Phase 4 migration has been applied;
+future migrations remain explicit, approved maintenance operations. The
+portfolio demo currently uses a Clerk development instance; configure a Clerk
+production instance before handling real data.
 
 ## 2. Prerequisites
 
@@ -47,21 +49,26 @@ approved maintenance operation.
 | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | `postgres://reconly:reconly@localhost:5433/reconly` | SQLx connection string |
 | `API_BIND_ADDR` | no | `0.0.0.0:8080` | Listen address; platform `PORT` may be used instead |
-| `CORS_ALLOWED_ORIGINS` | yes in production | `https://reconly.vercel.app` | Comma-separated exact origins; never `*` |
+| `CORS_ALLOWED_ORIGINS` | yes in production | `https://reconly-mu.vercel.app` | Comma-separated exact origins; never `*` |
+| `CLERK_ISSUER` | yes in production | `https://your-app.clerk.accounts.dev` | Clerk Frontend API URL |
+| `CLERK_SECRET_KEY` | yes in production | `sk_live_...` | Backend Clerk secret |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | yes in production | `whsec_...` | Svix webhook verification |
+| `LEGACY_CLERK_ORG_ID` | production migration | `org_...` | Legacy Clerk organization |
 | `RUST_LOG` | no | `info,sqlx=warn` | Log filter; must not enable payload logging |
-| `PORT` | platform | `8080` | Railway-provided port when required |
+| `PORT` | platform | `8080` | Platform-provided port when required |
 
 ### Web
 
 | Variable | Required | Example | Purpose |
 | --- | --- | --- | --- |
-| `VITE_API_URL` | production | `https://reconly-api.up.railway.app/api` | API base URL baked at build time; default `/api` |
+| `VITE_API_URL` | production | `https://reconly-api-1.onrender.com/api` | API base URL baked at build time; default `/api` |
+| `VITE_CLERK_PUBLISHABLE_KEY` | production | `pk_live_...` | Clerk browser key |
 
 Rules:
 
 - Never commit `.env` files or secrets.
 - Do not log `DATABASE_URL` or any credential.
-- Use separate Railway databases/services for staging and production.
+- Use separate Render services and Neon branches for staging and production.
 - Rotate database credentials if a connection string is exposed.
 
 ## 4. Local development
@@ -302,8 +309,8 @@ required before tagging the release.
 - [ ] Logs contain no supplier names, references, amounts or file contents.
 - [ ] CSV export escapes `=`, `+`, `-`, `@`, tab and carriage return prefixes.
 - [ ] Database credentials least-privilege and rotated if exposed.
-- [ ] The single-user, no-auth limitation is understood; public deployment is
-      behind an authenticating edge proxy/VPN and uses synthetic data.
+- [ ] Clerk production keys, authorized origins and webhook signing secret are
+      configured; public deployment uses synthetic data only.
 - [ ] Dependencies reviewed and updated; CI gates enforced before merge.
 - [x] Local backup/restore drill passed; hosted restore still required.
 
@@ -311,7 +318,7 @@ required before tagging the release.
 
 | Limitation | Impact | Mitigation |
 | --- | --- | --- |
-| Railway trial credit/plan limits | Service may stop when credit is exhausted | Monitor usage; upgrade for continuous demo use |
+| Render free instance | Service may spin down when idle | Retry cold starts; upgrade for continuous demo use |
 | Vercel Hobby limits | Bandwidth/build limits | Small SPA; avoid large assets |
 | Database storage/connection caps | Limits imports and history growth | Import only needed data; prune operationally with care |
 | Cold starts / sleeping services | First request slow or fails briefly | Retry; keep demo warm before a walkthrough |
