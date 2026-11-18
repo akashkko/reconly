@@ -211,6 +211,8 @@ export interface AnalyticsMonthlyPoint {
   month: string;
   matched: number;
   exceptions: number;
+  matched_value: string;
+  unmatched_value: string;
 }
 
 export interface AnalyticsResponse {

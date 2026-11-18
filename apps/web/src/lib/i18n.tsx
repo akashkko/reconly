@@ -145,13 +145,16 @@ const MALAY: Record<string, string> = {
   'Exception counts by type': 'Kiraan pengecualian mengikut jenis',
   'Open {type} findings': 'Buka penemuan {type}',
   'Monthly performance': 'Prestasi bulanan',
-  '{count} months with activity - matched vs exceptions':
-    '{count} bulan dengan aktiviti - dipadankan berbanding pengecualian',
+  '{count} months with activity - matched vs unmatched value':
+    '{count} bulan dengan aktiviti - nilai dipadankan berbanding tidak dipadankan',
+  'Unmatched value': 'Nilai tidak dipadankan',
   'No monthly history in this period.': 'Tiada sejarah bulanan dalam tempoh ini.',
-  'Monthly matched versus exception volumes':
-    'Jumlah padanan berbanding pengecualian bulanan',
-  'Open {month} matched findings': 'Buka penemuan dipadankan {month}',
-  'Open {month} exception findings': 'Buka penemuan pengecualian {month}',
+  'Monthly matched versus unmatched values':
+    'Nilai dipadankan berbanding tidak dipadankan bulanan',
+  'Open {month} matched value findings: {value}':
+    'Buka penemuan nilai dipadankan {month}: {value}',
+  'Open {month} unmatched value findings: {value}':
+    'Buka penemuan nilai tidak dipadankan {month}: {value}',
   'At least two months with reconciliation activity are needed before month-over-month comparisons are meaningful.':
     'Sekurang-kurangnya dua bulan aktiviti rekonsiliasi diperlukan sebelum perbandingan bulan ke bulan bermakna.',
   'Add a note or resolution before marking this exception resolved.': 'Tambahkan nota atau penyelesaian sebelum menandakan pengecualian ini selesai.',

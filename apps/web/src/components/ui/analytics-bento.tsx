@@ -12,6 +12,10 @@ type MonthlyItem = {
   to: string;
   matched: number;
   exceptions: number;
+  matchedValue: number;
+  unmatchedValue: number;
+  matchedDisplay: string;
+  unmatchedDisplay: string;
 };
 
 type OpenFilter = {
@@ -577,7 +581,10 @@ function MonthlyPerformance({
 }) {
   const { t } = useLanguage();
   const [ref, { w, h }] = useSize();
-  const max = Math.max(...items.map((item) => Math.max(item.matched, item.exceptions)), 1);
+  const max = Math.max(
+    ...items.map((item) => Math.max(item.matchedValue, item.unmatchedValue)),
+    1,
+  );
   const top = 18;
   const bottom = 24;
   const groupWidth = w > 0 ? (w - 12) / Math.max(1, items.length) : 0;
@@ -594,8 +601,18 @@ function MonthlyPerformance({
           {activeMonths}
         </p>
         <p className="mt-1.5 text-[11px] text-muted-foreground">
-          {t('{count} months with activity - matched vs exceptions', { count: activeMonths })}
+          {t('{count} months with activity - matched vs unmatched value', { count: activeMonths })}
         </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR_MATCHED }} />
+            {t('Matched value')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR_EXCEPTION }} />
+            {t('Unmatched value')}
+          </span>
+        </div>
       </div>
       {items.length === 0 ? (
         <div className="mt-4">
@@ -606,7 +623,7 @@ function MonthlyPerformance({
           ref={ref}
           className="relative mt-4 h-[190px] xl:mt-3 xl:h-[136px]"
           role="img"
-          aria-label={t('Monthly matched versus exception volumes')}
+          aria-label={t('Monthly matched versus unmatched values')}
         >
           {w > 0 ? (
             <svg width={w} height={h} className="block overflow-visible">
@@ -616,29 +633,42 @@ function MonthlyPerformance({
               })}
               {items.map((item, index) => {
                 const center = 6 + groupWidth * index + groupWidth / 2;
-                const matchedHeight = (item.matched / max) * (h - top - bottom);
-                const exceptionHeight = (item.exceptions / max) * (h - top - bottom);
+                const matchedHeight = (item.matchedValue / max) * (h - top - bottom);
+                const exceptionHeight = (item.unmatchedValue / max) * (h - top - bottom);
                 return (
                   <g key={item.label}>
                     <rect
                       x={center - barWidth - 2}
                       y={h - bottom - matchedHeight}
                       width={barWidth}
-                      height={Math.max(matchedHeight, item.matched > 0 ? 2 : 0)}
+                      height={Math.max(matchedHeight, item.matchedValue > 0 ? 2 : 0)}
                       rx={2}
                       fill={COLOR_MATCHED}
                       className="cursor-pointer"
                       tabIndex={0}
                       role="button"
-                      aria-label={t('Open {month} matched findings', { month: item.label })}
+                      aria-label={t('Open {month} matched value findings: {value}', {
+                        month: item.label,
+                        value: item.matchedDisplay,
+                      })}
                       onMouseEnter={(event) =>
                         onTip({
                           x: event.clientX,
                           y: event.clientY,
                           title: item.label,
                           rows: [
-                            { label: 'Matched', value: String(item.matched), color: COLOR_MATCHED },
-                            { label: 'Exceptions', value: String(item.exceptions), color: COLOR_EXCEPTION },
+                            {
+                              label: t('Matched value'),
+                              value: item.matchedDisplay,
+                              color: COLOR_MATCHED,
+                            },
+                            {
+                              label: t('Unmatched value'),
+                              value: item.unmatchedDisplay,
+                              color: COLOR_EXCEPTION,
+                            },
+                            { label: t('Matched'), value: String(item.matched) },
+                            { label: t('Exceptions'), value: String(item.exceptions) },
                           ],
                         })
                       }
@@ -649,21 +679,34 @@ function MonthlyPerformance({
                       x={center + 2}
                       y={h - bottom - exceptionHeight}
                       width={barWidth}
-                      height={Math.max(exceptionHeight, item.exceptions > 0 ? 2 : 0)}
+                      height={Math.max(exceptionHeight, item.unmatchedValue > 0 ? 2 : 0)}
                       rx={2}
                       fill={COLOR_EXCEPTION}
                       className="cursor-pointer"
                       tabIndex={0}
                       role="button"
-                      aria-label={t('Open {month} exception findings', { month: item.label })}
+                      aria-label={t('Open {month} unmatched value findings: {value}', {
+                        month: item.label,
+                        value: item.unmatchedDisplay,
+                      })}
                       onMouseEnter={(event) =>
                         onTip({
                           x: event.clientX,
                           y: event.clientY,
                           title: item.label,
                           rows: [
-                            { label: 'Matched', value: String(item.matched), color: COLOR_MATCHED },
-                            { label: 'Exceptions', value: String(item.exceptions), color: COLOR_EXCEPTION },
+                            {
+                              label: t('Matched value'),
+                              value: item.matchedDisplay,
+                              color: COLOR_MATCHED,
+                            },
+                            {
+                              label: t('Unmatched value'),
+                              value: item.unmatchedDisplay,
+                              color: COLOR_EXCEPTION,
+                            },
+                            { label: t('Matched'), value: String(item.matched) },
+                            { label: t('Exceptions'), value: String(item.exceptions) },
                           ],
                         })
                       }
