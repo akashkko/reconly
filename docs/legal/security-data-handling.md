@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.2 |
+| Version | 1.3 |
 | Effective date | 18 November 2026 |
 | Status | Portfolio/demo disclosure |
 | Review status | Not legal or security certification; professional review required before commercial use |
@@ -23,14 +23,17 @@ record.
 
 1. The browser authenticates through Clerk and sends the Clerk session token with API requests.
 2. The API verifies the token and resolves the active organization membership.
-3. A browser sends a selected CSV to the Reconly API.
-4. The API validates and parses the rows in memory.
-5. Valid records, import metadata and reconciliation results are stored in PostgreSQL with the
-   organization ID.
+3. A browser sends a selected CSV or PDF to the Reconly API.
+4. CSV rows are validated in memory. PDF pages are processed by self-hosted
+   Poppler and Tesseract, then reviewed by the user before import.
+5. Valid records, import metadata and reconciliation results are stored in
+   PostgreSQL with the organization ID.
 6. The browser retrieves results and can request CSV, XLSX or PDF exports.
 
-The raw CSV file is not stored as a separate object. The application stores imported fields, original
-filename, file hash and column mapping. Exports are generated from stored data.
+The raw CSV or PDF file is not stored as a separate object. The application
+stores imported fields, original filename, file hash, column mapping and PDF
+extraction metadata. PDF data is processed in temporary files that are removed
+after preview or confirmation. Exports are generated from stored data.
 
 ## Implemented controls
 
@@ -39,6 +42,8 @@ filename, file hash and column mapping. Exports are generated from stored data.
 - Organization membership roles and permission checks on administrative actions.
 - Append-only audit events for administrative and data-changing actions.
 - CSV extension and media-type checks, a 10 MB upload limit and a 10,000-row cap.
+- PDF extension/signature checks, a 10 MB limit, a 25-page limit and a
+  self-hosted Poppler/Tesseract extraction path.
 - Server-side CSV validation; invalid imports persist nothing.
 - Parameterised SQLx queries.
 - CSV export formula neutralisation for spreadsheet formula prefixes.
@@ -55,7 +60,9 @@ filename, file hash and column mapping. Exports are generated from stored data.
 - The portfolio demo currently uses a Clerk development instance; use a Clerk production instance
   before handling real data.
 - No application-level rate limiting or request throttling.
-- No malware scanning of uploaded files; CSV is untrusted input.
+- No malware scanning of uploaded files; CSV and PDF are untrusted input.
+- PDF field extraction and OCR are heuristic and may misread fields; users must
+  review every extracted row before import. English is the default OCR language.
 - No application-level encryption-at-rest configuration or encryption guarantee.
 - No self-service account deletion, retention or data-subject request workflow.
 - Exception notes record the Clerk author ID and administrative actions write audit events, but

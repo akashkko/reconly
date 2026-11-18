@@ -63,12 +63,17 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
             </p>
             <h3>Muat naik demo</h3>
             <p>
-              Jika anda memuat naik CSV, Reconly menyimpan data yang diperlukan untuk menjalankan
-              demo: nama fail asal, hash fail, pemetaan lajur, medan invois dan pembayaran yang
-              diimport (seperti nombor invois, nama pembekal, tarikh, jumlah, mata wang, pesanan
-              belian dan rujukan pembayaran/invois), tetapan dan hasil rekonsiliasi, serta nota
-              (termasuk ID pengarang Clerk) dan sejarah status pengecualian. Fail CSV mentah
-              dihuraikan dan tidak disimpan sebagai fail berasingan oleh aplikasi.
+              Jika anda memuat naik CSV atau PDF, Reconly menyimpan data yang
+              diperlukan untuk menjalankan demo: nama fail asal, hash fail,
+              pemetaan lajur, medan invois dan pembayaran yang diimport (seperti
+              nombor invois, nama pembekal, tarikh, jumlah, mata wang, pesanan
+              belian dan rujukan pembayaran/invois), tetapan dan hasil
+              rekonsiliasi, serta nota (termasuk ID pengarang Clerk) dan sejarah
+              status pengecualian. Data CSV dan teks PDF diproses dalam memori;
+              fail CSV atau PDF mentah tidak disimpan sebagai fail berasingan
+              oleh aplikasi. Pengekstrakan PDF menggunakan Poppler dan
+              Tesseract yang dihoskan sendiri dan fail sementara dipadam selepas
+              semakan atau pengesahan.
             </p>
             <h3>Storan pelayar</h3>
             <p>
@@ -332,12 +337,14 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
           </p>
           <h3>Demo uploads</h3>
           <p>
-            If you upload a CSV, Reconly stores the data needed to run the demo: original filename,
-            file hash, column mapping, imported invoice and payment fields (such as invoice number,
-            supplier name, dates, amount, currency, purchase order and payment/invoice references),
-            reconciliation settings and results, and exception notes (including the Clerk author
-            ID) and status history. The raw CSV file is parsed and is not retained as a separate
-            file by the application.
+            If you upload a CSV or PDF, Reconly stores the data needed to run the demo: original
+            filename, file hash, column mapping, imported invoice and payment fields (such as
+            invoice number, supplier name, dates, amount, currency, purchase order and
+            payment/invoice references), reconciliation settings and results, and exception notes
+            (including the Clerk author ID) and status history. CSV data and PDF text are processed
+            in memory; the raw CSV or PDF file is not retained as a separate file by the
+            application. PDF extraction uses self-hosted Poppler and Tesseract, and temporary
+            files are deleted after preview or confirmation.
           </p>
           <h3>Browser storage</h3>
           <p>
@@ -370,7 +377,7 @@ export function privacySections(language: 'en' | 'ms'): LegalSection[] {
       content: (
         <ul>
           <li>To operate, maintain and protect the portfolio demo.</li>
-          <li>To import, validate and process the CSV files you choose to upload.</li>
+          <li>To import, validate and process the CSV or PDF files you choose to upload.</li>
           <li>To run matching, display findings and generate report exports.</li>
           <li>To preserve demo history, settings and the exception workflow.</li>
           <li>To remember theme, language and recent search preferences in your browser.</li>

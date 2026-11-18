@@ -361,6 +361,10 @@ export function DashboardPage() {
                 to: bounds.to,
                 matched: point.matched,
                 exceptions: point.exceptions,
+                matchedValue: Number(point.matched_value),
+                unmatchedValue: Number(point.unmatched_value),
+                matchedDisplay: formatMoney(point.matched_value, currency),
+                unmatchedDisplay: formatMoney(point.unmatched_value, currency),
               };
             }),
             sufficientHistory: analytics.sufficient_history,

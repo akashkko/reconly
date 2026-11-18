@@ -10,6 +10,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { FileMappingCard } from '@/components/FileMappingCard';
+import { PdfImportCard } from '@/components/PdfImportCard';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -68,6 +69,7 @@ function HistoryTable({ items }: { items: ImportHistoryItem[] }) {
                 <div className="flex items-center gap-2">
                   <FileSpreadsheet aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
                   <span className="text-[12px] font-medium">{item.original_filename}</span>
+                  <Badge variant="secondary">{item.source_format === 'pdf' ? t('PDF') : t('CSV')}</Badge>
                 </div>
                 <p className="mt-1 font-mono text-[10px] text-muted-foreground">{item.id.slice(0, 8)}</p>
               </TableCell>
@@ -340,6 +342,7 @@ export function ImportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [kind, setKind] = useState<ImportKind>('invoice');
+  const [source, setSource] = useState<'csv' | 'pdf'>('csv');
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
@@ -395,7 +398,7 @@ export function ImportsPage() {
         <div>
           <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t('Imports')}</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-            {t('Upload invoice and payment CSVs, reuse column mappings and inspect every import before it feeds a reconciliation.')}
+            {t('Upload invoice and payment CSVs or PDFs, reuse column mappings and inspect every import before it feeds a reconciliation.')}
           </p>
         </div>
         <Link to="/reconciliations/new" className={buttonVariants()}>
@@ -442,7 +445,7 @@ export function ImportsPage() {
             <UploadCloud aria-hidden="true" className="mx-auto h-5 w-5 text-muted-foreground" />
             <p className="mt-3 text-[13px] font-medium">{t('No imports yet')}</p>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              {t('Upload a CSV from the Upload tab to start building import history.')}
+              {t('Upload a CSV or PDF from the Upload tab to start building import history.')}
             </p>
             <Button variant="outline" size="sm" className="mt-4" onClick={() => setTab('upload')}>
               {t('Upload a file')}
@@ -459,34 +462,62 @@ export function ImportsPage() {
 
       {activeTab === 'upload' ? (
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              {t('Import type')}
-            </span>
-            <div className="flex gap-1 rounded-md border border-border bg-card p-1">
-              {(['invoice', 'payment'] as const).map((entry) => (
-                <button
-                  key={entry}
-                  type="button"
-                  onClick={() => setKind(entry)}
-                  className={cn(
-                    'rounded px-3 py-1 text-[12px] font-medium capitalize transition-colors',
-                    kind === entry
-                      ? 'bg-secondary text-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {entry === 'invoice' ? t('Invoices') : t('Payments')}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                {t('Import type')}
+              </span>
+              <div className="flex gap-1 rounded-md border border-border bg-card p-1">
+                {(['invoice', 'payment'] as const).map((entry) => (
+                  <button
+                    key={entry}
+                    type="button"
+                    onClick={() => setKind(entry)}
+                    className={cn(
+                      'rounded px-3 py-1 text-[12px] font-medium capitalize transition-colors',
+                      kind === entry
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {entry === 'invoice' ? t('Invoices') : t('Payments')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                {t('Source')}
+              </span>
+              <div className="flex gap-1 rounded-md border border-border bg-card p-1">
+                {(['csv', 'pdf'] as const).map((entry) => (
+                  <button
+                    key={entry}
+                    type="button"
+                    onClick={() => setSource(entry)}
+                    className={cn(
+                      'rounded px-3 py-1 text-[12px] font-medium uppercase transition-colors',
+                      source === entry
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {entry.toUpperCase()}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-          <ImportUploader
-            key={kind}
-            kind={kind}
-            templates={templates}
-            onTemplatesChanged={refreshTemplates}
-          />
+          {source === 'csv' ? (
+            <ImportUploader
+              key={`csv-${kind}`}
+              kind={kind}
+              templates={templates}
+              onTemplatesChanged={refreshTemplates}
+            />
+          ) : (
+            <PdfImportCard key={`pdf-${kind}`} kind={kind} />
+          )}
         </div>
       ) : null}
     </div>

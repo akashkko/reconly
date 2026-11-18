@@ -34,8 +34,11 @@ const sections: LegalSection[] = [
     content: (
       <>
         <ol>
-          <li>You select a CSV in the browser and send it to the Reconly API.</li>
-          <li>The API validates the file and parses the rows in memory.</li>
+          <li>You select a CSV or PDF in the browser and send it to the Reconly API.</li>
+          <li>
+            CSV rows are validated in memory. PDF pages are processed by self-hosted Poppler and
+            Tesseract, then reviewed by you before import.
+          </li>
           <li>Valid records, import metadata and reconciliation results are stored in PostgreSQL.</li>
           <li>The browser retrieves results and can request CSV, XLSX or PDF exports.</li>
         </ol>
@@ -53,6 +56,10 @@ const sections: LegalSection[] = [
     content: (
       <ul>
         <li>CSV extension and media-type checks, a 10 MB upload limit and a 10,000-row cap.</li>
+        <li>
+          PDF signature checks, a 10 MB limit, a 25-page limit and self-hosted Poppler/Tesseract
+          extraction.
+        </li>
         <li>Server-side CSV validation; invalid imports persist nothing.</li>
         <li>
           Clerk-provided sign-in, sessions and organization identity. The API verifies Clerk
@@ -88,7 +95,11 @@ const sections: LegalSection[] = [
             instance before handling real data.
           </li>
           <li>No application-level rate limiting or request throttling.</li>
-          <li>No malware scanning of uploaded files; CSV is treated as untrusted input.</li>
+          <li>No malware scanning of uploaded files; CSV and PDF are treated as untrusted input.</li>
+          <li>
+            PDF field extraction and OCR are heuristic and may misread fields; every extracted row
+            must be reviewed before import. English is the default OCR language.
+          </li>
           <li>No application-level encryption-at-rest configuration or encryption guarantee.</li>
           <li>No self-service account deletion, retention or data-subject request workflow.</li>
           <li>

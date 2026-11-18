@@ -25,13 +25,13 @@ use crate::error::AppError;
 use crate::AppState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ImportKind {
+pub(crate) enum ImportKind {
     Invoice,
     Payment,
 }
 
 impl ImportKind {
-    fn parse(value: &str) -> Result<Self, AppError> {
+    pub(crate) fn parse(value: &str) -> Result<Self, AppError> {
         match value.trim().to_ascii_lowercase().as_str() {
             "invoice" => Ok(Self::Invoice),
             "payment" => Ok(Self::Payment),
@@ -41,10 +41,27 @@ impl ImportKind {
         }
     }
 
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Invoice => "invoice",
             Self::Payment => "payment",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ImportSource<'a> {
+    pub source_format: &'a str,
+    pub extraction_method: Option<&'a str>,
+    pub source_page_count: Option<i32>,
+}
+
+impl ImportSource<'static> {
+    pub(crate) fn csv() -> Self {
+        Self {
+            source_format: "csv",
+            extraction_method: None,
+            source_page_count: None,
         }
     }
 }
@@ -204,6 +221,7 @@ pub async fn create_import(
                 &mapping,
                 &file_hash,
                 &parsed.records,
+                ImportSource::csv(),
             )
             .await?;
             audit_import(&state, &org, &row).await?;
@@ -219,6 +237,7 @@ pub async fn create_import(
                 &mapping,
                 &file_hash,
                 &parsed.records,
+                ImportSource::csv(),
             )
             .await?;
             audit_import(&state, &org, &row).await?;
@@ -227,7 +246,7 @@ pub async fn create_import(
     }
 }
 
-async fn audit_import(
+pub(crate) async fn audit_import(
     state: &AppState,
     org: &OrgContext,
     row: &ImportBatchRow,
@@ -244,7 +263,10 @@ async fn audit_import(
             metadata: serde_json::json!({
                 "kind": row.kind,
                 "filename": row.original_filename,
-                "row_count": row.row_count
+                "row_count": row.row_count,
+                "source_format": row.source_format,
+                "extraction_method": row.extraction_method,
+                "source_page_count": row.source_page_count
             }),
             event_key: Some(format!("import:{}", row.id)),
         },
@@ -253,7 +275,27 @@ async fn audit_import(
     Ok(())
 }
 
-fn hex_hash(bytes: &[u8]) -> String {
+pub(crate) async fn find_duplicate_import(
+    state: &AppState,
+    organization_id: Uuid,
+    kind: ImportKind,
+    file_hash: &str,
+) -> Result<Option<(Uuid, String, DateTime<Utc>)>, sqlx::Error> {
+    sqlx::query_as::<_, (Uuid, String, DateTime<Utc>)>(
+        "SELECT id, original_filename, created_at
+         FROM import_batches
+         WHERE organization_id = $1 AND kind = $2 AND file_hash = $3
+         ORDER BY created_at DESC
+         LIMIT 1",
+    )
+    .bind(organization_id)
+    .bind(kind.as_str())
+    .bind(file_hash)
+    .fetch_optional(&state.pool)
+    .await
+}
+
+pub(crate) fn hex_hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -274,7 +316,7 @@ fn is_csv_content_type(content_type: &str) -> bool {
     )
 }
 
-fn reject_invalid(
+pub(crate) fn reject_invalid(
     errors: &[reconciliation_core::csv_import::CsvRowError],
     total_rows: usize,
     valid_rows: usize,
@@ -298,13 +340,14 @@ fn reject_invalid(
     Ok(())
 }
 
-async fn persist_invoices(
+pub(crate) async fn persist_invoices(
     state: &AppState,
     organization_id: Uuid,
     filename: &str,
     mapping: &ColumnMapping,
     file_hash: &str,
     records: &[InvoiceRecord],
+    source: ImportSource<'_>,
 ) -> Result<ImportBatchRow, AppError> {
     let mut transaction = state.pool.begin().await?;
     let import_id = Uuid::new_v4();
@@ -314,10 +357,11 @@ async fn persist_invoices(
     let row = sqlx::query_as::<_, ImportBatchRow>(
         "INSERT INTO import_batches
          (id, organization_id, kind, original_filename, row_count, column_mapping, file_hash,
-          status, successful_rows, failed_rows)
-         VALUES ($1, $2, 'invoice', $3, $4, $5, $6, 'completed', $4, 0)
+          status, successful_rows, failed_rows, source_format, extraction_method, source_page_count)
+         VALUES ($1, $2, 'invoice', $3, $4, $5, $6, 'completed', $4, 0, $7, $8, $9)
          RETURNING id, kind, original_filename, row_count, successful_rows,
-                   failed_rows, status, file_hash, created_at",
+                   failed_rows, status, file_hash, source_format, extraction_method,
+                   source_page_count, created_at",
     )
     .bind(import_id)
     .bind(organization_id)
@@ -325,6 +369,9 @@ async fn persist_invoices(
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
     .bind(file_hash)
+    .bind(source.source_format)
+    .bind(source.extraction_method)
+    .bind(source.source_page_count)
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -357,13 +404,14 @@ async fn persist_invoices(
     Ok(row)
 }
 
-async fn persist_payments(
+pub(crate) async fn persist_payments(
     state: &AppState,
     organization_id: Uuid,
     filename: &str,
     mapping: &ColumnMapping,
     file_hash: &str,
     records: &[PaymentRecord],
+    source: ImportSource<'_>,
 ) -> Result<ImportBatchRow, AppError> {
     let mut transaction = state.pool.begin().await?;
     let import_id = Uuid::new_v4();
@@ -373,10 +421,11 @@ async fn persist_payments(
     let row = sqlx::query_as::<_, ImportBatchRow>(
         "INSERT INTO import_batches
          (id, organization_id, kind, original_filename, row_count, column_mapping, file_hash,
-          status, successful_rows, failed_rows)
-         VALUES ($1, $2, 'payment', $3, $4, $5, $6, 'completed', $4, 0)
+          status, successful_rows, failed_rows, source_format, extraction_method, source_page_count)
+         VALUES ($1, $2, 'payment', $3, $4, $5, $6, 'completed', $4, 0, $7, $8, $9)
          RETURNING id, kind, original_filename, row_count, successful_rows,
-                   failed_rows, status, file_hash, created_at",
+                   failed_rows, status, file_hash, source_format, extraction_method,
+                   source_page_count, created_at",
     )
     .bind(import_id)
     .bind(organization_id)
@@ -384,6 +433,9 @@ async fn persist_payments(
     .bind(row_count)
     .bind(SqlJson(mapping.clone()))
     .bind(file_hash)
+    .bind(source.source_format)
+    .bind(source.extraction_method)
+    .bind(source.source_page_count)
     .fetch_one(&mut *transaction)
     .await?;
 
@@ -426,6 +478,9 @@ impl From<ImportBatchRow> for ImportResponse {
             failed_rows: row.failed_rows,
             status: row.status,
             file_hash: row.file_hash,
+            source_format: row.source_format,
+            extraction_method: row.extraction_method,
+            source_page_count: row.source_page_count,
             created_at: row.created_at,
         }
     }
@@ -448,6 +503,9 @@ pub struct ImportHistoryItem {
     pub successful_rows: i32,
     pub failed_rows: i32,
     pub status: String,
+    pub source_format: String,
+    pub extraction_method: Option<String>,
+    pub source_page_count: Option<i32>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -493,7 +551,8 @@ pub async fn list_imports(
 
     let rows = sqlx::query_as::<_, ImportBatchRow>(
         "SELECT id, kind, original_filename, row_count, successful_rows,
-                failed_rows, status, file_hash, created_at
+                failed_rows, status, file_hash, source_format, extraction_method,
+                source_page_count, created_at
          FROM import_batches
          WHERE organization_id = $1 AND ($2::text IS NULL OR kind = $2)
          ORDER BY created_at DESC, id
@@ -517,6 +576,9 @@ pub async fn list_imports(
                 successful_rows: row.successful_rows,
                 failed_rows: row.failed_rows,
                 status: row.status,
+                source_format: row.source_format,
+                extraction_method: row.extraction_method,
+                source_page_count: row.source_page_count,
                 created_at: row.created_at,
             })
             .collect(),

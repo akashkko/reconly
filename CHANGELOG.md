@@ -16,13 +16,18 @@ semantic versioning.
   recovery safeguards.
 - Render API, Neon PostgreSQL and Vercel frontend deployment support.
 - Vercel SPA fallback for Clerk sign-in subpaths.
+- Monthly matched and unmatched monetary values on the Home analytics card.
+- Reviewed PDF invoice/payment import with Poppler text extraction and
+  self-hosted Tesseract OCR fallback, preview/confirm endpoints and migration
+  0005 source metadata.
 
 ### Security
 
 - Local Clerk JWT verification, fixed-role authorization, tenant isolation,
   append-only audit logging and authenticated exception attribution.
 - Legal and privacy notices updated for Clerk sessions, account data,
-  organization scoping and the development-instance limitation.
+  organization scoping, PDF temporary-file/OCR processing and the
+  development-instance limitation.
 
 ### Changed
 

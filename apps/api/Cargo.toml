@@ -22,12 +22,15 @@ image.workspace = true
 jsonwebtoken = "9"
 printpdf.workspace = true
 rand = "0.8"
+regex = "1"
 reconciliation-core = { path = "../../crates/reconciliation-core" }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal.workspace = true
 rust_xlsxwriter.workspace = true
 serde.workspace = true
 sha2.workspace = true
+tempfile = "3"
+wait-timeout = "0.2"
 serde_json.workspace = true
 sqlx.workspace = true
 subtle = "2.6"

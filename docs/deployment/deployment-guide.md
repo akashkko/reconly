@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Active — MVP v0.1.0 target procedure |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-18 |
 | Related | [Architecture](../architecture/architecture.md) · [CI/testing](../testing/testing-strategy.md) · [Roadmap](../planning/roadmap.md) · [ADR-0001](../decisions/ADR-0001-technology-stack.md) |
 
 > **Current portfolio deployment:** Vercel region `sin1` (Singapore) serving
@@ -35,7 +35,10 @@ production instance before handling real data.
 - `sqlx-cli` for migrations:
   `cargo install sqlx-cli --no-default-features --features postgres,rustls`.
 - Node.js 20 LTS or newer and npm.
-- Docker Desktop (local PostgreSQL).
+- Docker Desktop (local PostgreSQL). The API image includes Poppler and
+  Tesseract for PDF import.
+- Native PDF/OCR use outside Docker requires `pdfinfo`, `pdftotext`,
+  `pdftoppm` and `tesseract` on `PATH`.
 - Accounts on Render (API), Neon (PostgreSQL) and Vercel (frontend) for the
   current deployment. Railway remains an alternative path.
 - On Windows, prepend the GNU toolchain and MinGW `bin` directories to `PATH`
@@ -54,6 +57,9 @@ production instance before handling real data.
 | `CLERK_SECRET_KEY` | yes in production | `sk_live_...` | Backend Clerk secret |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | yes in production | `whsec_...` | Svix webhook verification |
 | `LEGACY_CLERK_ORG_ID` | production migration | `org_...` | Legacy Clerk organization |
+| `MAX_PDF_PAGES` | no | `25` | Maximum pages per PDF |
+| `PDF_OCR_DPI` | no | `300` | OCR rasterization DPI |
+| `PDF_OCR_LANGUAGES` | no | `eng` | Tesseract language list |
 | `RUST_LOG` | no | `info,sqlx=warn` | Log filter; must not enable payload logging |
 | `PORT` | platform | `8080` | Platform-provided port when required |
 

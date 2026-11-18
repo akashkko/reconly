@@ -10,6 +10,9 @@ export interface ImportBatch {
   failed_rows?: number;
   status?: string;
   file_hash?: string | null;
+  source_format?: 'csv' | 'pdf';
+  extraction_method?: 'text' | 'ocr' | 'mixed' | null;
+  source_page_count?: number | null;
   created_at: string;
 }
 
@@ -211,6 +214,8 @@ export interface AnalyticsMonthlyPoint {
   month: string;
   matched: number;
   exceptions: number;
+  matched_value: string;
+  unmatched_value: string;
 }
 
 export interface AnalyticsResponse {
@@ -420,6 +425,9 @@ export interface ImportHistoryItem {
   successful_rows: number;
   failed_rows: number;
   status: string;
+  source_format?: 'csv' | 'pdf';
+  extraction_method?: 'text' | 'ocr' | 'mixed' | null;
+  source_page_count?: number | null;
   created_at: string;
 }
 
@@ -439,6 +447,68 @@ export interface ImportTemplate {
   created_at: string;
   updated_at: string;
 }
+
+export type PdfExtractionMethod = 'text' | 'ocr' | 'mixed';
+export type PdfConfidence = 'high' | 'medium' | 'low';
+
+export interface PdfPreviewRow {
+  row_index: number;
+  source_page: number;
+  confidence: PdfConfidence;
+  field_confidence: Record<string, PdfConfidence>;
+  invoice_number: string | null;
+  supplier_name: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
+  amount: string | null;
+  currency: string | null;
+  purchase_order: string | null;
+  payment_reference: string | null;
+  payment_date: string | null;
+  invoice_reference: string | null;
+  warnings: string[];
+}
+
+export interface PdfPreviewResponse {
+  kind: ImportKind;
+  original_filename: string;
+  file_hash: string;
+  page_count: number;
+  extraction_method: PdfExtractionMethod;
+  duplicate: boolean;
+  warnings: string[];
+  rows: PdfPreviewRow[];
+}
+
+export interface PdfReviewRow {
+  row_index: number;
+  source_page: number;
+  confidence: PdfConfidence;
+  field_confidence: Record<string, PdfConfidence>;
+  warnings: string[];
+  invoice_number: string;
+  supplier_name: string;
+  invoice_date: string;
+  due_date: string;
+  amount: string;
+  currency: string;
+  purchase_order: string;
+  payment_reference: string;
+  payment_date: string;
+  invoice_reference: string;
+}
+
+export type PdfEditableField =
+  | 'invoice_number'
+  | 'supplier_name'
+  | 'invoice_date'
+  | 'due_date'
+  | 'amount'
+  | 'currency'
+  | 'purchase_order'
+  | 'payment_reference'
+  | 'payment_date'
+  | 'invoice_reference';
 
 export interface CreateImportTemplateInput {
   name: string;

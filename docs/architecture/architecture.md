@@ -14,7 +14,7 @@
 ## 1. Purpose and scope
 
 Reconly is an authenticated, organization-scoped web application that reconciles
-supplier invoice CSVs against payment CSVs. The architecture is deliberately
+supplier invoices against payments from CSV or reviewed PDF imports. The architecture is deliberately
 small:
 
 - one React single-page application,
@@ -64,7 +64,7 @@ flowchart LR
     Clerk["Clerk<br/>[External: identity + organizations]"]
     GitHub["GitHub + Actions<br/>[Source and CI]"]
 
-    User -->|"uploads CSV, reviews report"| Reconly
+    User -->|"uploads CSV/PDF, reviews report"| Reconly
     Operator -->|"deploys, migrates, monitors"| Reconly
     Reconly -->|"static assets"| Vercel
     Reconly -->|"API container"| Render
@@ -113,7 +113,8 @@ statuses as API-defined values.
 | Module | Responsibility |
 | --- | --- |
 | Router/handlers | Map HTTP routes to services; enforce content type and limits |
-| Import service | Buffer upload, call core CSV parser, map row errors, persist atomically |
+| Import service | Buffer CSV/PDF uploads, call the core CSV parser or PDF extractor, map errors, persist atomically |
+| PDF extraction | Poppler text/page extraction, Tesseract OCR fallback, heuristic field review |
 | Reconciliation service | Load both imports, call core engine, persist report and results in one transaction |
 | History service | List and fetch persisted reports; reconstruct detail shape |
 | Export service | Render CSV with fixed column order and formula-injection escaping |
@@ -142,6 +143,7 @@ knows nothing about HTTP status codes, SQL or JSON envelopes.
 | HTTP | Axum 0.8 on Tokio | Small, composable, typed extractors, good multipart support |
 | Serialisation | Serde + `rust_decimal` `serde-with-str` | Stable JSON contract with decimal strings |
 | CSV | `csv` crate | Mature RFC 4180 handling with configurable trimming |
+| PDF/OCR | Poppler + Tesseract, `regex` parser | Self-hosted text extraction and OCR fallback; no external AI service |
 | Money | `rust_decimal` | Exact base-10 arithmetic; no binary floating point |
 | Database access | SQLx 0.8 | Compile-time checked, async, parameterised queries; migrations |
 | Database | PostgreSQL 16 | Reliable, managed on Neon, `NUMERIC`, `JSONB`, `UUID` |
@@ -326,7 +328,7 @@ optimisation changes matching semantics. Analytics queries use the
 - No microservices, Kubernetes, queues or distributed processing.
 - No dynamic custom roles; the five fixed Phase 4 roles are the initial model.
 - No PostgreSQL row-level security in initial Phase 4.
-- No bank APIs, OCR, accounting/ERP integrations, payment execution or LLM
+- No bank APIs, accounting/ERP integrations, payment execution or LLM
   features.
 - No FX conversion; currencies must match exactly.
 - No scheduled runs, background jobs or streaming ingestion.

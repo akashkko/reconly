@@ -377,6 +377,18 @@ that the demo is not mistaken for an unauthenticated or cross-tenant product.
 - **Then** deployment guidance requires production Clerk configuration and
   prohibits real financial data in the public demo.
 
+### US-033 — Import reviewed PDFs (Must, Phase 4)
+
+As a finance user, I want to extract invoice or payment fields from a PDF,
+correct uncertain values and confirm the import so that I can use supplier
+documents that are not already CSV exports.
+
+- **Given** a valid PDF, **then** preview returns editable rows and warnings
+  without persisting an import.
+- **Given** reviewed rows and the original PDF, **then** confirmation persists a
+  PDF import with extraction metadata and organization scope.
+- **Then** raw PDFs are not stored and invalid rows persist nothing.
+
 ## Epic summary
 
 | Epic | Stories | Must | Should | Could |
@@ -388,7 +400,7 @@ that the demo is not mistaken for an unauthenticated or cross-tenant product.
 | EP-05 History | US-021 to US-022 | 2 | 0 | 0 |
 | EP-06 Export | US-023 to US-024 | 2 | 0 | 0 |
 | EP-07 Errors | US-025 to US-027 | 1 | 2 | 0 |
-| EP-08 Security/ops | US-028 to US-032 | 5 | 0 | 0 |
+| EP-08 Security/ops | US-028 to US-033 | 6 | 0 | 0 |
 
 Traceability to requirements and executable checks:
 [requirements.md](requirements.md) ·

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version / Versi | 1.2 |
+| Version / Versi | 1.3 |
 | Effective date / Tarikh berkuat kuasa | 18 November 2026 |
 | Status | Portfolio demo / Demo portfolio |
 | Languages | English and Bahasa Malaysia |
@@ -35,11 +35,14 @@ private or confidential.
   access logging is enabled in the supplied Docker image. The API is configured to log operational
   events at info level and is not designed to log CSV payloads, supplier names, amounts or
   references.
-- **Demo uploads:** original filename, file hash, column mapping, imported invoice/payment fields
-  (invoice number, supplier name, dates, amount, currency, purchase order and payment/invoice
-  references), reconciliation settings/results, exception notes (including the Clerk author ID)
-  and status history. The raw CSV is parsed and is not retained as a separate file by the
-  application.
+- **Demo uploads:** original filename, file hash, column mapping, imported
+  invoice/payment fields (invoice number, supplier name, dates, amount, currency,
+  purchase order and payment/invoice references), reconciliation
+  settings/results, exception notes (including the Clerk author ID) and status
+  history. CSV data and PDF-extracted text are processed in memory; the raw CSV
+  or PDF is not retained as a separate file by the application. PDF extraction
+  uses self-hosted Poppler and Tesseract and may retain temporary files only
+  during processing.
 - **Browser storage:** `reconly.theme`, `reconly.language` and up to five
   `reconly.recent-searches:<user>:<organization>` entries in localStorage. Recent searches are
   stored separately for each signed-in user and organization and may contain supplier names or
@@ -54,7 +57,7 @@ private or confidential.
 
 ### Why information is used
 
-To operate, maintain and protect the demo; import, validate and process CSV files; run matching,
+To operate, maintain and protect the demo; import, validate and process CSV and reviewed PDF files; run matching,
 display findings and generate exports; preserve demo history and exception workflow; remember
 browser preferences; respond to enquiries; and comply with applicable legal obligations.
 
@@ -140,10 +143,14 @@ sebarang muat naik sebagai peribadi atau sulit.
   pengehosan. Log akses Nginx diaktifkan dalam imej Docker yang disediakan. API merekod peristiwa
   operasi pada tahap info dan tidak direka untuk merekod muatan CSV, nama pembekal, jumlah atau
   rujukan.
-- **Muat naik demo:** nama fail asal, hash fail, pemetaan lajur, medan invois/pembayaran yang
-  diimport (nombor invois, nama pembekal, tarikh, jumlah, mata wang, pesanan belian dan rujukan
-  pembayaran/invois), tetapan/hasil rekonsiliasi, nota pengecualian dan sejarah status. CSV mentah
-  dihuraikan dan tidak disimpan sebagai fail berasingan.
+- **Muat naik demo:** nama fail asal, hash fail, pemetaan lajur, medan
+  invois/pembayaran yang diimport (nombor invois, nama pembekal, tarikh, jumlah,
+  mata wang, pesanan belian dan rujukan pembayaran/invois), tetapan/hasil
+  rekonsiliasi, nota pengecualian (termasuk ID pengarang Clerk) dan sejarah
+  status. Data CSV dan teks yang diekstrak daripada PDF diproses dalam memori;
+  fail CSV atau PDF mentah tidak disimpan sebagai fail berasingan. Pengekstrakan
+  PDF menggunakan Poppler dan Tesseract yang dihoskan sendiri dan mungkin
+  menyimpan fail sementara hanya semasa pemprosesan.
 - **Storan pelayar:** `reconly.theme`, `reconly.language` dan sehingga lima
   `reconly.recent-searches:<user>:<organization>` dalam localStorage. Carian terkini disimpan
   secara berasingan bagi setiap pengguna dan organisasi yang daftar masuk, dan boleh mengandungi

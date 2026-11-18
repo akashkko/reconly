@@ -9,6 +9,9 @@ pub struct Config {
     pub cors_allowed_origins: Vec<HeaderValue>,
     pub max_upload_bytes: usize,
     pub max_csv_rows: usize,
+    pub max_pdf_pages: u32,
+    pub pdf_ocr_dpi: u32,
+    pub pdf_ocr_languages: String,
     pub clerk_issuer: Option<String>,
     pub clerk_jwks_url: Option<String>,
     pub clerk_authorized_parties: Vec<String>,
@@ -45,6 +48,10 @@ impl Config {
         )?;
         let max_upload_bytes = optional_parsed("MAX_UPLOAD_BYTES", 10 * 1024 * 1024usize)?;
         let max_csv_rows = optional_parsed("MAX_CSV_ROWS", 10_000usize)?;
+        let max_pdf_pages = optional_parsed("MAX_PDF_PAGES", 25u32)?;
+        let pdf_ocr_dpi = optional_parsed("PDF_OCR_DPI", 300u32)?;
+        let pdf_ocr_languages =
+            optional_env("PDF_OCR_LANGUAGES").unwrap_or_else(|| "eng".to_string());
         let clerk_issuer = optional_env("CLERK_ISSUER");
         let clerk_jwks_url = optional_env("CLERK_JWKS_URL");
         let clerk_authorized_parties = env::var("CLERK_AUTHORIZED_PARTIES")
@@ -71,6 +78,9 @@ impl Config {
             cors_allowed_origins,
             max_upload_bytes,
             max_csv_rows,
+            max_pdf_pages,
+            pdf_ocr_dpi,
+            pdf_ocr_languages,
             clerk_issuer,
             clerk_jwks_url,
             clerk_authorized_parties,

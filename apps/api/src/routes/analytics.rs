@@ -84,6 +84,8 @@ pub struct MonthlyPoint {
     pub month: String,
     pub matched: i64,
     pub exceptions: i64,
+    pub matched_value: String,
+    pub unmatched_value: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -126,6 +128,8 @@ pub async fn get_analytics(
         fetch_matched_value(&state, org.organization_id, range, &currency).await?;
     let activity_rows = fetch_activity(&state, org.organization_id, range, &currency).await?;
     let monthly_rows = fetch_monthly(&state, org.organization_id, range, &currency).await?;
+    let monthly_values =
+        fetch_monthly_values(&state, org.organization_id, range, &currency).await?;
     let exposure_rows = fetch_exposure(&state, org.organization_id, range, &currency).await?;
 
     let matched = *status_counts.get("matched").unwrap_or(&0);
@@ -148,12 +152,24 @@ pub async fn get_analytics(
             exceptions,
         })
         .collect::<Vec<_>>();
+    let monthly_value_map = monthly_values
+        .into_iter()
+        .map(|(bucket, matched_value, unmatched_value)| (bucket, (matched_value, unmatched_value)))
+        .collect::<HashMap<_, _>>();
     let monthly_performance = monthly_rows
         .into_iter()
-        .map(|(bucket, matched, exceptions)| MonthlyPoint {
-            month: bucket.to_string(),
-            matched,
-            exceptions,
+        .map(|(bucket, matched, exceptions)| {
+            let (matched_value, unmatched_value) = monthly_value_map
+                .get(&bucket)
+                .copied()
+                .unwrap_or((Decimal::ZERO, Decimal::ZERO));
+            MonthlyPoint {
+                month: bucket.to_string(),
+                matched,
+                exceptions,
+                matched_value: money(matched_value),
+                unmatched_value: money(unmatched_value),
+            }
         })
         .collect::<Vec<_>>();
     let matched_series = matched_value_rows
@@ -370,6 +386,81 @@ async fn fetch_monthly(
     Ok(rows)
 }
 
+async fn fetch_monthly_values(
+    state: &AppState,
+    organization_id: Uuid,
+    range: DateRange,
+    currency: &str,
+) -> Result<Vec<(NaiveDate, Decimal, Decimal)>, AppError> {
+    let matched_rows = sqlx::query_as::<_, (NaiveDate, Decimal)>(
+        "SELECT date_trunc('month', r.created_at AT TIME ZONE 'UTC')::date AS bucket,
+                COALESCE(SUM(COALESCE(
+                    jsonb_extract_path_text(r.summary, 'matched_by_currency', $1::text)::numeric,
+                    0
+                )), 0)::numeric AS value
+         FROM reconciliations r
+         WHERE r.created_at >= $2 AND r.created_at < $3
+           AND r.organization_id = $4
+         GROUP BY bucket
+         ORDER BY bucket",
+    )
+    .bind(currency)
+    .bind(range.from_at)
+    .bind(range.to_exclusive_at)
+    .bind(organization_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let unmatched_rows = sqlx::query_as::<_, (NaiveDate, Decimal)>(
+        "SELECT date_trunc('month', r.created_at AT TIME ZONE 'UTC')::date AS bucket,
+                COALESCE(SUM(
+                    CASE
+                        WHEN rr.status = 'amount_discrepancy'
+                            THEN ABS(COALESCE(rr.variance, 0))
+                        WHEN rr.status IN (
+                            'missing_payment', 'duplicate_invoice',
+                            'supplier_mismatch', 'currency_mismatch', 'date_discrepancy'
+                        ) THEN COALESCE(rr.invoice_amount, 0)
+                        WHEN rr.status IN ('unmatched_payment', 'duplicate_payment')
+                            THEN COALESCE(rr.payment_amount, 0)
+                        WHEN rr.status = 'ambiguous_match'
+                            THEN COALESCE(rr.payment_amount, rr.invoice_amount, 0)
+                        ELSE 0
+                    END
+                ), 0)::numeric AS value
+         FROM reconciliation_results rr
+         JOIN reconciliations r ON r.id = rr.reconciliation_id
+         WHERE r.created_at >= $1 AND r.created_at < $2
+           AND rr.currency = $3 AND rr.status <> 'matched'
+           AND r.organization_id = $4
+         GROUP BY bucket
+         ORDER BY bucket",
+    )
+    .bind(range.from_at)
+    .bind(range.to_exclusive_at)
+    .bind(currency)
+    .bind(organization_id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut values: HashMap<NaiveDate, (Decimal, Decimal)> = HashMap::new();
+    for (bucket, value) in matched_rows {
+        values
+            .entry(bucket)
+            .or_insert((Decimal::ZERO, Decimal::ZERO))
+            .0 = value;
+    }
+    for (bucket, value) in unmatched_rows {
+        values
+            .entry(bucket)
+            .or_insert((Decimal::ZERO, Decimal::ZERO))
+            .1 = value;
+    }
+    Ok(values
+        .into_iter()
+        .map(|(bucket, (matched, unmatched))| (bucket, matched, unmatched))
+        .collect())
+}
 async fn fetch_exposure(
     state: &AppState,
     organization_id: Uuid,

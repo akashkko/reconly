@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Active — MVP v0.1.0 |
 | Last updated | 2026-11-18 |
-| Schema | [`migrations/0004_phase4_identity_tenancy.sql`](../../migrations/0004_phase4_identity_tenancy.sql) |
+| Schema | [`migrations/0005_pdf_import_metadata.sql`](../../migrations/0005_pdf_import_metadata.sql) |
 | Engine | PostgreSQL 16 |
 | Related | [Architecture](architecture.md) · [API contract](api-contract.md) · [Data flow](data-flow.md) |
 
@@ -313,6 +313,15 @@ and webhook state required by [ADR-0005](../decisions/ADR-0005-authentication-an
 - Tenant-scoped unique indexes replace global template-name and exception
   reference constraints; organization/date, organization/status and
   organization/period indexes support scoped queries.
+
+## 6d. PDF import metadata migration (`0005`)
+
+Migration `0005_pdf_import_metadata.sql` adds `source_format` (`csv` or `pdf`),
+nullable `extraction_method` (`text`, `ocr` or `mixed`) and nullable
+`source_page_count` to `import_batches`. A check constraint requires PDF rows to
+carry extraction method and page count and CSV rows to leave both empty. An
+organization/source/date index supports import history filtering. Raw PDF bytes
+and extracted text are not persisted.
 
 ## 7. Retention and deletion
 

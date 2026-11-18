@@ -17,6 +17,9 @@ pub struct ImportBatchRow {
     pub failed_rows: i32,
     pub status: String,
     pub file_hash: Option<String>,
+    pub source_format: String,
+    pub extraction_method: Option<String>,
+    pub source_page_count: Option<i32>,
     pub created_at: DateTime<Utc>,
 }
 

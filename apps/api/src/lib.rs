@@ -3,9 +3,10 @@ pub mod auth;
 pub mod config;
 pub mod db;
 
-pub const REQUIRED_MIGRATION_VERSION: i64 = 4;
+pub const REQUIRED_MIGRATION_VERSION: i64 = 5;
 pub mod dto;
 pub mod error;
+pub mod pdf;
 pub mod reconcile;
 pub mod reporting;
 pub mod routes;
@@ -18,6 +19,8 @@ use axum::{
     routing::get,
     Json, Router,
 };
+use std::sync::Arc;
+
 use sqlx::PgPool;
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
@@ -31,6 +34,7 @@ use crate::dto::{
     MatchCriteriaDto, PaymentDto, ReconciliationDetailDto, ReconciliationListDto,
     ReconciliationListItemDto, ResultDto, SummaryDto,
 };
+use crate::pdf::{Confidence, ExtractionMethod, PdfImportRow};
 use crate::routes::analytics::{
     ActivityPoint, AnalyticsResponse, AnalyticsTotals, ExposurePoint, FindingItem,
     FindingsResponse, MatchedValueAnalytics, MonthlyPoint, StatusCount, ValuePoint,
@@ -40,6 +44,7 @@ use crate::routes::exceptions::{
     ExceptionNoteDto,
 };
 use crate::routes::imports::{ImportHistoryItem, ImportHistoryResponse};
+use crate::routes::pdf_imports::PdfPreviewResponse;
 use crate::routes::reconciliations::{ComparisonDeltas, ComparisonSide, ReconciliationComparison};
 use crate::routes::search::{
     RecordDetailResponse, RecordResultItem, SearchResponse, SearchResultItem,
@@ -53,6 +58,8 @@ pub struct AppState {
     pub max_csv_rows: usize,
     pub cors_allowed_origins: Vec<HeaderValue>,
     pub auth: auth::AuthState,
+    pub pdf_engine: Option<Arc<dyn pdf::PdfEngine>>,
+    pub pdf_limits: pdf::PdfLimits,
 }
 
 #[derive(OpenApi)]
@@ -74,6 +81,8 @@ pub struct AppState {
         routes::analytics::get_analytics,
         routes::analytics::list_findings,
         routes::imports::create_import,
+        routes::pdf_imports::preview_pdf_import,
+        routes::pdf_imports::confirm_pdf_import,
         routes::reconciliations::create_reconciliation,
         routes::reconciliations::list_reconciliations,
         routes::reconciliations::compare_reconciliations,
@@ -115,6 +124,10 @@ pub struct AppState {
         ExceptionHistoryDto,
         ImportHistoryItem,
         ImportHistoryResponse,
+        PdfPreviewResponse,
+        PdfImportRow,
+        Confidence,
+        ExtractionMethod,
         ImportTemplateDto,
         ComparisonSide,
         ComparisonDeltas,
@@ -127,6 +140,7 @@ pub struct AppState {
         (name = "exceptions", description = "Exception inbox and investigation workflow"),
         (name = "reports", description = "CSV, XLSX and PDF financial reports"),
         (name = "imports", description = "CSV invoice and payment imports"),
+        (name = "pdf-imports", description = "Reviewed PDF invoice and payment imports"),
         (name = "reconciliations", description = "Deterministic reconciliation runs")
     )
 )]
@@ -215,6 +229,14 @@ pub fn app(state: AppState) -> Router {
                 .route(
                     "/imports",
                     get(routes::imports::list_imports).post(routes::imports::create_import),
+                )
+                .route(
+                    "/imports/pdf/preview",
+                    axum::routing::post(routes::pdf_imports::preview_pdf_import),
+                )
+                .route(
+                    "/imports/pdf",
+                    axum::routing::post(routes::pdf_imports::confirm_pdf_import),
                 )
                 .route(
                     "/import-templates",

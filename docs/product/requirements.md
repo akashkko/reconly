@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Active — MVP |
 | Last updated | 2026-11-18 |
-| Source of truth | Engine behaviour: `crates/reconciliation-core`; API: [api-contract.md](../architecture/api-contract.md); schema: `migrations/0004_phase4_identity_tenancy.sql` |
+| Source of truth | Engine behaviour: `crates/reconciliation-core`; API: [api-contract.md](../architecture/api-contract.md); schema: `migrations/0005_pdf_import_metadata.sql` |
 | Related | [PRD](PRD.md) · [User stories](user-stories.md) · [Test cases](../testing/test-cases.md) |
 
 Requirements use **FR-** for functional and **NFR-** for non-functional items.
@@ -455,6 +455,21 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 - Production API documentation and operator tooling are disabled unless
   explicitly configured.
 
+## 5c. PDF imports
+
+### FR-040 — Reviewed PDF invoice and payment import
+
+**Phase:** 4
+**Acceptance criteria**
+- `POST /api/v1/imports/pdf/preview` accepts a PDF and returns parsed rows with
+  field confidence and warnings without persisting an import.
+- `POST /api/v1/imports/pdf` accepts reviewed rows, revalidates the PDF and
+  rows, and persists an organization-scoped import with PDF metadata.
+- Text-layer extraction is used first; self-hosted Tesseract OCR is the fallback.
+- PDFs are limited to 10 MB and 25 pages and never stored as raw files.
+- Invalid, encrypted or unusable PDFs fail without partial persistence.
+- Import history identifies PDF imports and their extraction method.
+
 ## 6. Non-functional requirements
 
 ### NFR-001 — Financial precision
@@ -647,7 +662,7 @@ phases (0 foundations, 1 engine, 2 API/database, 3 frontend, 4 hardening).
 | 1 | FR-006, FR-007, FR-009 to FR-019, NFR-001, NFR-002 |
 | 2 | FR-001 to FR-005, FR-008, FR-010, FR-020 to FR-024, FR-031, FR-032, NFR-005 to NFR-009, NFR-013 |
 | 3 | FR-022, FR-025 to FR-030, NFR-017, NFR-018 |
-| 4 | FR-039, NFR-003, NFR-004, NFR-005, NFR-010, NFR-012, NFR-019, NFR-021 plus release verification |
+| 4 | FR-039, FR-040, NFR-003, NFR-004, NFR-005, NFR-010, NFR-012, NFR-019, NFR-021 plus release verification |
 
 User-story coverage: [user-stories.md](user-stories.md). Executable checks:
 [test-cases.md](../testing/test-cases.md).

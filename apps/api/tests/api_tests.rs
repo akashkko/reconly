@@ -13,6 +13,8 @@ fn test_state(pool: PgPool, max_csv_rows: usize) -> AppState {
         max_csv_rows,
         cors_allowed_origins: vec![HeaderValue::from_static("http://localhost:5173")],
         auth: AuthState::test(),
+        pdf_engine: None,
+        pdf_limits: reconly_api::pdf::PdfLimits::defaults(),
     }
 }
 
@@ -134,6 +136,30 @@ async fn health_returns_ok(pool: PgPool) {
     let body = response_json(response).await;
     assert_eq!(body["status"], "ok");
     assert_eq!(body["version"], env!("CARGO_PKG_VERSION"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn import_history_exposes_csv_source_metadata(pool: PgPool) {
+    let (status, invoice) = upload(&pool, "invoice", "invoices.csv", INVOICES, None).await;
+    assert_eq!(status, StatusCode::CREATED, "body: {invoice}");
+    assert_eq!(invoice["source_format"], "csv");
+    assert!(invoice["extraction_method"].is_null());
+    assert!(invoice["source_page_count"].is_null());
+
+    let response = app(test_state(pool, 1_000))
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/imports")
+                .header(header::ACCEPT, "application/json")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let history = response_json(response).await;
+    assert_eq!(history["items"][0]["source_format"], "csv");
+    assert!(history["items"][0]["extraction_method"].is_null());
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -541,6 +567,8 @@ async fn analytics_isolates_currencies_and_powers_findings_filters(pool: PgPool)
     assert_eq!(myr["matched_value"]["total"], "5200.00");
     assert_eq!(myr["activity"][0]["matched"], 1);
     assert_eq!(myr["activity"][0]["exceptions"], 1);
+    assert_eq!(myr["monthly_performance"][0]["matched_value"], "5200.00");
+    assert_eq!(myr["monthly_performance"][0]["unmatched_value"], "3100.00");
 
     let missing_exposure = myr["outstanding_exposure"]
         .as_array()
@@ -560,6 +588,8 @@ async fn analytics_isolates_currencies_and_powers_findings_filters(pool: PgPool)
     assert_eq!(usd["matched_value"]["total"], "500.00");
     assert_eq!(usd["activity"][0]["matched"], 1);
     assert_eq!(usd["activity"][0]["exceptions"], 0);
+    assert_eq!(usd["monthly_performance"][0]["matched_value"], "500.00");
+    assert_eq!(usd["monthly_performance"][0]["unmatched_value"], "0.00");
 
     let (findings_status, missing_findings) = get_json(
         &pool,
@@ -640,9 +670,13 @@ async fn analytics_buckets_monthly_performance_from_run_dates(pool: PgPool) {
     assert_eq!(monthly[0]["month"], "2026-01-01");
     assert_eq!(monthly[0]["matched"], 1);
     assert_eq!(monthly[0]["exceptions"], 1);
+    assert_eq!(monthly[0]["matched_value"], "5200.00");
+    assert_eq!(monthly[0]["unmatched_value"], "3100.00");
     assert_eq!(monthly[1]["month"], "2026-02-01");
     assert_eq!(monthly[1]["matched"], 1);
     assert_eq!(monthly[1]["exceptions"], 1);
+    assert_eq!(monthly[1]["matched_value"], "5200.00");
+    assert_eq!(monthly[1]["unmatched_value"], "3100.00");
 
     let activity = body["activity"].as_array().expect("activity");
     assert_eq!(activity.len(), 2);
