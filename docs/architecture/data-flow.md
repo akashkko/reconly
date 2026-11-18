@@ -6,7 +6,7 @@
 | Last updated | 2026-11-18 |
 | Related | [Architecture](architecture.md) · [Database design](database-design.md) · [API contract](api-contract.md) · [ADR-0002](../decisions/ADR-0002-reconciliation-engine.md) |
 
-This document traces data from an authenticated request and uploaded CSV to a
+This document traces data from an authenticated request and uploaded CSV or PDF to a
 persisted, exportable reconciliation report. It is the behavioural reference for the API and engine;
 where this document and the code differ, the code is authoritative and this
 document is corrected.
@@ -59,6 +59,23 @@ flowchart TD
    returns `validation_failed`.
 5. The parser enforces a maximum of 10,000 data rows. Exceeding it aborts the
    import; no rows are persisted.
+
+## 2a. PDF preview and confirm
+
+1. `POST /api/v1/imports/pdf/preview` receives a Clerk token, organization,
+   kind and PDF. The API validates the PDF signature, size and page count.
+2. Poppler extracts text page by page. Pages below the text threshold use
+   Tesseract OCR after rasterization with `pdftoppm`.
+3. The deterministic parser extracts business fields, attaches confidence and
+   warnings, and returns rows. No database rows are written and the temporary
+   PDF is removed.
+4. The user edits or removes rows in the UI. `POST /api/v1/imports/pdf`
+   re-uploads the original PDF, re-validates its hash/page count and the edited
+   rows, converts the rows to the canonical import shape and runs the same CSV
+   validation rules.
+5. The import batch and invoice/payment rows are written atomically with
+   `source_format = 'pdf'`, extraction method and page count; raw PDF content is
+   never stored or logged.
 
 ## 3. Header resolution and column mapping
 

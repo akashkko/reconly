@@ -154,9 +154,7 @@ pub async fn get_analytics(
         .collect::<Vec<_>>();
     let monthly_value_map = monthly_values
         .into_iter()
-        .map(|(bucket, matched_value, unmatched_value)| {
-            (bucket, (matched_value, unmatched_value))
-        })
+        .map(|(bucket, matched_value, unmatched_value)| (bucket, (matched_value, unmatched_value)))
         .collect::<HashMap<_, _>>();
     let monthly_performance = monthly_rows
         .into_iter()
@@ -447,10 +445,16 @@ async fn fetch_monthly_values(
 
     let mut values: HashMap<NaiveDate, (Decimal, Decimal)> = HashMap::new();
     for (bucket, value) in matched_rows {
-        values.entry(bucket).or_insert((Decimal::ZERO, Decimal::ZERO)).0 = value;
+        values
+            .entry(bucket)
+            .or_insert((Decimal::ZERO, Decimal::ZERO))
+            .0 = value;
     }
     for (bucket, value) in unmatched_rows {
-        values.entry(bucket).or_insert((Decimal::ZERO, Decimal::ZERO)).1 = value;
+        values
+            .entry(bucket)
+            .or_insert((Decimal::ZERO, Decimal::ZERO))
+            .1 = value;
     }
     Ok(values
         .into_iter()

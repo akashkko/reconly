@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | Portfolio/demo documents |
-| Version | 1.2 |
+| Version | 1.3 |
 | Effective date | 18 November 2026 |
 | Public routes | `/legal/privacy`, `/legal/terms`, `/legal/cookies`, `/legal/security` |
 | Review status | Not lawyer-approved; professional review required before commercial use |
@@ -52,7 +52,7 @@ portfolio demo currently uses a Clerk development instance.
 | Cookies | Clerk sets session and device cookies for authentication. Reconly does not set analytics, advertising or tracking cookies. |
 | Web server logs | Nginx access logging is enabled in the supplied image; it may record IP, time, request URL, status, referrer and user-agent. |
 | Application logs | Rust/Tracing logs at configured level; not designed to log CSV payloads, supplier names, amounts or references. |
-| Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes (including Clerk author ID) and status history in PostgreSQL. Raw CSV files are not retained as separate files by the application. |
+| Uploaded records | Parsed invoice/payment rows, original filename, SHA-256 hash, column mapping, reconciliation results, exception notes (including Clerk author ID) and status history in PostgreSQL. Raw CSV/PDF files are not retained as separate files; PDF extraction uses temporary files and self-hosted Poppler/Tesseract. |
 | Database | Neon PostgreSQL, Asia Pacific (Singapore), project `dry-glitter-70043380`. Local Compose uses PostgreSQL 16. |
 | Frontend hosting | Vercel region `sin1` (Singapore), `https://reconly-mu.vercel.app`. |
 | API hosting | Render, Singapore (Southeast Asia), `https://reconly-api-1.onrender.com`. |

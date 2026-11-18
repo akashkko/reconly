@@ -139,6 +139,10 @@ origin explicitly if it needs API access. Wildcard origins are rejected by the A
 - Render free services can spin down; the first request may be slow.
 - Neon free databases may auto-suspend; the first connection after idle can be slow.
 - The API is single-instance with a SQLx pool capped at 10 connections.
+- PDF import runs Poppler and Tesseract inside the API image. OCR is bounded to
+  25 pages and 90 seconds per subprocess; size the Render instance accordingly.
+  If the binaries are unavailable the PDF endpoints return `503` and CSV remains
+  usable.
 - Database logs and Nginx access logs may contain request metadata; see the public Security & Data
   Handling page.
 - Business routes require Clerk authentication and organization membership. Only the protected

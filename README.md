@@ -2,8 +2,8 @@
 
 Reconly is a lightweight, explainable financial reconciliation platform for
 small and medium-sized businesses. Sign in with Clerk, work inside an
-organization, upload supplier invoices and payment CSVs; a deterministic Rust
-engine matches them and reports duplicates, missing
+organization, upload supplier invoices and payments as CSV or reviewed PDFs; a
+deterministic Rust engine matches them and reports duplicates, missing
 payments, unmatched payments, amount/date/supplier/currency discrepancies and
 ambiguous matches. Every finding carries its matching evidence.
 
@@ -18,7 +18,7 @@ ambiguous matches. Every finding carries its matching evidence.
 ## What it does
 
 1. Sign in with Clerk, then create or join an organization.
-2. Upload invoice and payment CSV files.
+2. Upload invoice and payment CSV files, or extract PDFs and review the fields.
 3. Map columns and validate/normalise the records.
 4. Run deterministic matching with a configurable date window and amount
    tolerance.
@@ -66,7 +66,7 @@ Reconly does **not** convert currencies or sum values across them.
 
 The Home dashboard uses only persisted backend data. It supports date-range and
 currency filters, matched-value and activity trends, an exception treemap,
-monthly performance, and click-through to filtered findings. Charts are sparse
+monthly matched/unmatched value, and click-through to filtered findings. Charts are sparse
 and explicitly label limited history; they never invent percentages or
 cross-currency totals. The official Reconly logo is used in the sidebar,
 mobile header and favicon.
@@ -201,6 +201,9 @@ shared webhook operator token; see [`.env.example`](.env.example) and
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact browser origins |
 | `MAX_UPLOAD_BYTES` | `10485760` (10 MB) | Maximum upload size                     |
 | `MAX_CSV_ROWS`     | `10000`          | Maximum data rows per import               |
+| `MAX_PDF_PAGES`    | `25`             | Maximum pages per PDF preview/import       |
+| `PDF_OCR_DPI`      | `300`            | Rasterization DPI for OCR fallback         |
+| `PDF_OCR_LANGUAGES`| `eng`            | Tesseract language list                   |
 | `RUST_LOG`         | `reconly_api=info` | Tracing filter                          |
 | `VITE_API_URL`     | `/api`           | Frontend API base URL                      |
 | `VITE_CLERK_PUBLISHABLE_KEY` | empty | Browser Clerk key; required for Clerk mode |
@@ -274,7 +277,7 @@ The public application includes these unauthenticated Legal & Trust pages:
 The repository copies, data map and owner-confirmation checklist are in
 [`docs/legal/`](docs/legal/README.md). The current app sets no application
 cookies and runs no analytics or advertising scripts. It uses browser
-localStorage for theme, language and recent searches; uploaded CSV rows and
+localStorage for theme, language and recent searches; uploaded CSV/PDF rows and
 reconciliation data are stored in PostgreSQL. The application requests Google
 Fonts and enables nginx access logging.
 
@@ -326,7 +329,9 @@ processing of real personal data.
 - No general API rate limiting outside the operator webhook endpoint.
 - No FX conversion; each currency is reconciled independently and Home
   analytics only shows the selected currency.
-- No bank/ERP integrations, OCR, payment execution or LLM features in the MVP.
+- No bank/ERP integrations, payment execution or LLM features. PDF OCR is
+  English-only by default and relies on heuristic field extraction; review is
+  required.
 - The Vercel + Render + Neon deployment is live, but a hosted backup/restore
   drill has not been executed; the local Compose stack, browser E2E and local
   restore drill have been verified.

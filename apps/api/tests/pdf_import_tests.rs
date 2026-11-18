@@ -4,9 +4,7 @@ use axum::body::Body;
 use axum::http::{header, HeaderValue, Request, StatusCode};
 use http_body_util::BodyExt;
 use reconly_api::auth::AuthState;
-use reconly_api::pdf::{
-    ExtractionMethod, PdfEngine, PdfError, PdfExtraction, PdfInput, PdfLimits,
-};
+use reconly_api::pdf::{ExtractionMethod, PdfEngine, PdfError, PdfExtraction, PdfInput, PdfLimits};
 use reconly_api::{app, AppState};
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -15,11 +13,7 @@ use tower::ServiceExt;
 struct StubPdfEngine;
 
 impl PdfEngine for StubPdfEngine {
-    fn extract(
-        &self,
-        _input: &PdfInput,
-        _limits: &PdfLimits,
-    ) -> Result<PdfExtraction, PdfError> {
+    fn extract(&self, _input: &PdfInput, _limits: &PdfLimits) -> Result<PdfExtraction, PdfError> {
         Ok(PdfExtraction {
             page_count: 1,
             method: ExtractionMethod::Text,
@@ -103,7 +97,10 @@ async fn request_json(
         .await
         .expect("body")
         .to_bytes();
-    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -157,8 +154,8 @@ async fn confirm_persists_pdf_metadata_and_detects_duplicates(pool: PgPool) {
     assert_eq!(response["extraction_method"], "text");
     assert_eq!(response["source_page_count"], 1);
 
-    let import_id = uuid::Uuid::parse_str(response["id"].as_str().expect("id"))
-        .expect("valid import id");
+    let import_id =
+        uuid::Uuid::parse_str(response["id"].as_str().expect("id")).expect("valid import id");
     let metadata: (String, Option<String>, Option<i32>) = sqlx::query_as(
         "SELECT source_format, extraction_method, source_page_count
          FROM import_batches
@@ -168,7 +165,10 @@ async fn confirm_persists_pdf_metadata_and_detects_duplicates(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .expect("metadata");
-    assert_eq!(metadata, ("pdf".to_string(), Some("text".to_string()), Some(1)));
+    assert_eq!(
+        metadata,
+        ("pdf".to_string(), Some("text".to_string()), Some(1))
+    );
 
     let (content_type, body) = preview_body("invoice");
     let (preview_status, preview) = request_json(

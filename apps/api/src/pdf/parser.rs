@@ -5,9 +5,7 @@ use chrono::NaiveDate;
 use regex::Regex;
 use rust_decimal::Decimal;
 
-use super::types::{
-    Confidence, PdfError, PdfExtraction, PdfImportRow, PdfKind,
-};
+use super::types::{Confidence, PdfError, PdfExtraction, PdfImportRow, PdfKind};
 
 const INVOICE_NUMBER_LABELS: &[&str] = &[
     "invoice number",
@@ -58,12 +56,7 @@ const PAYMENT_REFERENCE_LABELS: &[&str] = &[
     "transaction no",
     "reference",
 ];
-const PAYMENT_DATE_LABELS: &[&str] = &[
-    "payment date",
-    "paid on",
-    "transaction date",
-    "date",
-];
+const PAYMENT_DATE_LABELS: &[&str] = &["payment date", "paid on", "transaction date", "date"];
 const PAYMENT_AMOUNT_LABELS: &[&str] = &[
     "payment amount",
     "amount paid",
@@ -148,12 +141,7 @@ fn parse_invoice(extraction: &PdfExtraction) -> Result<Vec<PdfImportRow>, PdfErr
         "purchase_order",
         &mut row.field_confidence,
     );
-    set_amount_and_currency(
-        &mut row,
-        &all_lines,
-        &text,
-        INVOICE_AMOUNT_LABELS,
-    );
+    set_amount_and_currency(&mut row, &all_lines, &text, INVOICE_AMOUNT_LABELS);
 
     row.source_page = page_for_value(&pages, row.invoice_number.as_deref()).unwrap_or(1);
     finalize_required(
@@ -197,15 +185,28 @@ fn parse_payments(extraction: &PdfExtraction) -> Result<Vec<PdfImportRow>, PdfEr
             row.amount = Some(amount);
             let currency_present = currency.is_some();
             row.currency = currency;
-            row.payment_reference = reference_in_text(line, PAYMENT_REFERENCE_LABELS, r"\b(?:PAY|TXN|TRX)[-/ ]?[A-Z0-9-]{3,}\b");
-            row.invoice_reference = reference_in_text(line, INVOICE_REFERENCE_LABELS, r"\bINV[-/ ]?[A-Z0-9-]{2,}\b");
-            row.field_confidence.insert("supplier_name".into(), if row.supplier_name.is_some() {
-                Confidence::Medium
-            } else {
-                Confidence::Low
-            });
-            row.field_confidence.insert("payment_date".into(), date_confidence);
-            row.field_confidence.insert("amount".into(), amount_confidence);
+            row.payment_reference = reference_in_text(
+                line,
+                PAYMENT_REFERENCE_LABELS,
+                r"\b(?:PAY|TXN|TRX)[-/ ]?[A-Z0-9-]{3,}\b",
+            );
+            row.invoice_reference = reference_in_text(
+                line,
+                INVOICE_REFERENCE_LABELS,
+                r"\bINV[-/ ]?[A-Z0-9-]{2,}\b",
+            );
+            row.field_confidence.insert(
+                "supplier_name".into(),
+                if row.supplier_name.is_some() {
+                    Confidence::Medium
+                } else {
+                    Confidence::Low
+                },
+            );
+            row.field_confidence
+                .insert("payment_date".into(), date_confidence);
+            row.field_confidence
+                .insert("amount".into(), amount_confidence);
             row.field_confidence.insert(
                 "currency".into(),
                 if currency_present {
@@ -229,7 +230,10 @@ fn parse_payments(extraction: &PdfExtraction) -> Result<Vec<PdfImportRow>, PdfEr
     }
 
     for row in &mut rows {
-        finalize_required(row, &["supplier_name", "payment_date", "amount", "currency"]);
+        finalize_required(
+            row,
+            &["supplier_name", "payment_date", "amount", "currency"],
+        );
     }
     Ok(rows)
 }
@@ -252,7 +256,8 @@ fn payment_fallback_row(lines: &[String]) -> PdfImportRow {
         labeled_or_fallback_date_with_confidence(lines, PAYMENT_DATE_LABELS, &text)
     {
         row.payment_date = Some(date);
-        row.field_confidence.insert("payment_date".into(), confidence);
+        row.field_confidence
+            .insert("payment_date".into(), confidence);
         if let Some(warning) = warning {
             row.warnings.push(warning);
         }
@@ -303,11 +308,14 @@ fn set_if_present(
     confidence: &mut BTreeMap<String, Confidence>,
 ) {
     if let Some(value) = value {
-        confidence.insert(field.to_string(), if value.explicit {
-            Confidence::High
-        } else {
-            Confidence::Medium
-        });
+        confidence.insert(
+            field.to_string(),
+            if value.explicit {
+                Confidence::High
+            } else {
+                Confidence::Medium
+            },
+        );
         *target = Some(value.value);
     }
 }
@@ -328,12 +336,7 @@ fn set_date(
     }
 }
 
-fn set_amount_and_currency(
-    row: &mut PdfImportRow,
-    lines: &[String],
-    text: &str,
-    labels: &[&str],
-) {
+fn set_amount_and_currency(row: &mut PdfImportRow, lines: &[String], text: &str, labels: &[&str]) {
     if let Some((amount, confidence)) = amount_from_labels(lines, labels)
         .or_else(|| amount_in_text(text).map(|(amount, _, confidence, _)| (amount, confidence)))
     {
@@ -391,8 +394,8 @@ fn invoice_number(lines: &[String]) -> Option<LabeledValue> {
 }
 
 fn supplier(lines: &[String]) -> Option<LabeledValue> {
-    if let Some(value) = labeled_value(lines, SUPPLIER_LABELS)
-        .or_else(|| labeled_value(lines, PAYEE_LABELS))
+    if let Some(value) =
+        labeled_value(lines, SUPPLIER_LABELS).or_else(|| labeled_value(lines, PAYEE_LABELS))
     {
         return Some(value);
     }
@@ -438,7 +441,10 @@ fn labeled_value(lines: &[String], labels: &[&str]) -> Option<LabeledValue> {
             let after = &line[position + label.len()..];
             let value = after
                 .trim_start_matches(|character: char| {
-                    character == ':' || character == '#' || character == '-' || character.is_whitespace()
+                    character == ':'
+                        || character == '#'
+                        || character == '-'
+                        || character.is_whitespace()
                 })
                 .trim()
                 .to_string();
@@ -467,8 +473,8 @@ fn labeled_value(lines: &[String], labels: &[&str]) -> Option<LabeledValue> {
 fn is_word_boundary(value: &str, start: usize, length: usize) -> bool {
     let before = value[..start].chars().next_back();
     let after = value[start + length..].chars().next();
-    before.map_or(true, |character| !character.is_alphanumeric())
-        && after.map_or(true, |character| !character.is_alphanumeric())
+    before.is_none_or(|character| !character.is_alphanumeric())
+        && after.is_none_or(|character| !character.is_alphanumeric())
 }
 
 fn labeled_date(lines: &[String], labels: &[&str]) -> Option<(String, Confidence, Option<String>)> {
@@ -613,7 +619,10 @@ fn amount_in_text(text: &str) -> Option<(String, Option<String>, Confidence, Opt
 }
 
 fn parse_amount(value: &str) -> Option<String> {
-    let regex = Regex::new(r"(?i)(?:MYR|USD|EUR|INR|GBP|RM|US\$|S\$|[$€£₹])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)").ok()?;
+    let regex = Regex::new(
+        r"(?i)(?:MYR|USD|EUR|INR|GBP|RM|US\$|S\$|[$€£₹])?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
+    )
+    .ok()?;
     let mut best: Option<Decimal> = None;
     for captures in regex.captures_iter(value) {
         let raw = captures.get(1)?.as_str().replace(',', "");
@@ -623,7 +632,7 @@ fn parse_amount(value: &str) -> Option<String> {
         if amount <= Decimal::ZERO {
             continue;
         }
-        if best.map_or(true, |current| amount > current) {
+        if best.is_none_or(|current| amount > current) {
             best = Some(amount);
         }
     }
@@ -633,30 +642,56 @@ fn parse_amount(value: &str) -> Option<String> {
 fn currency_from_text(text: &str) -> Option<(String, Confidence, Option<String>)> {
     let upper = text.to_ascii_uppercase();
     for currency in ["MYR", "USD", "EUR", "INR", "GBP"] {
-        if upper.split(|character: char| !character.is_ascii_alphabetic()).any(|token| token == currency) {
+        if upper
+            .split(|character: char| !character.is_ascii_alphabetic())
+            .any(|token| token == currency)
+        {
             return Some((currency.to_string(), Confidence::High, None));
         }
     }
     if upper.contains("RM") {
-        return Some(("MYR".into(), Confidence::Medium, Some("currency_inferred".into())));
+        return Some((
+            "MYR".into(),
+            Confidence::Medium,
+            Some("currency_inferred".into()),
+        ));
     }
     if upper.contains("US$") {
-        return Some(("USD".into(), Confidence::Medium, Some("currency_inferred".into())));
+        return Some((
+            "USD".into(),
+            Confidence::Medium,
+            Some("currency_inferred".into()),
+        ));
     }
     if upper.contains('€') {
-        return Some(("EUR".into(), Confidence::Medium, Some("currency_inferred".into())));
+        return Some((
+            "EUR".into(),
+            Confidence::Medium,
+            Some("currency_inferred".into()),
+        ));
     }
     if upper.contains('£') {
-        return Some(("GBP".into(), Confidence::Medium, Some("currency_inferred".into())));
+        return Some((
+            "GBP".into(),
+            Confidence::Medium,
+            Some("currency_inferred".into()),
+        ));
     }
     if upper.contains('₹') {
-        return Some(("INR".into(), Confidence::Medium, Some("currency_inferred".into())));
+        return Some((
+            "INR".into(),
+            Confidence::Medium,
+            Some("currency_inferred".into()),
+        ));
     }
     None
 }
 
 fn reference_in_text(text: &str, labels: &[&str], fallback: &str) -> Option<String> {
-    if let Some(value) = labeled_value(&text.lines().map(normalize_whitespace).collect::<Vec<_>>(), labels) {
+    if let Some(value) = labeled_value(
+        &text.lines().map(normalize_whitespace).collect::<Vec<_>>(),
+        labels,
+    ) {
         return Some(value.value);
     }
     Regex::new(fallback)
@@ -701,7 +736,10 @@ mod tests {
         let rows = parse(PdfKind::Invoice, &extraction(&[text])).expect("invoice");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].invoice_number.as_deref(), Some("INV-123"));
-        assert_eq!(rows[0].supplier_name.as_deref(), Some("Example Supplier Sdn Bhd"));
+        assert_eq!(
+            rows[0].supplier_name.as_deref(),
+            Some("Example Supplier Sdn Bhd")
+        );
         assert_eq!(rows[0].invoice_date.as_deref(), Some("2026-01-15"));
         assert_eq!(rows[0].due_date.as_deref(), Some("2026-02-14"));
         assert_eq!(rows[0].amount.as_deref(), Some("1200.00"));
@@ -734,8 +772,14 @@ mod tests {
         let text = "Invoice No: INV-5\nSupplier: Acme Sdn Bhd\n";
         let rows = parse(PdfKind::Invoice, &extraction(&[text])).expect("invoice");
         assert_eq!(rows[0].confidence, Confidence::Low);
-        assert!(rows[0].warnings.iter().any(|warning| warning == "missing_amount"));
-        assert!(rows[0].warnings.iter().any(|warning| warning == "missing_currency"));
+        assert!(rows[0]
+            .warnings
+            .iter()
+            .any(|warning| warning == "missing_amount"));
+        assert!(rows[0]
+            .warnings
+            .iter()
+            .any(|warning| warning == "missing_currency"));
     }
 
     #[test]

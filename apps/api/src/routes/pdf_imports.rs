@@ -137,13 +137,11 @@ pub async fn confirm_pdf_import(
     org.require("imports.create")?;
     let upload = read_pdf_upload(&state, multipart).await?;
     let kind = pdf_kind(upload.kind);
-    let extraction_method = ExtractionMethod::parse(
-        upload
-            .extraction_method
-            .as_deref()
-            .ok_or_else(|| AppError::InvalidRequest("extraction_method is required.".to_string()))?,
-    )
-    .map_err(map_pdf_error)?;
+    let extraction_method =
+        ExtractionMethod::parse(upload.extraction_method.as_deref().ok_or_else(|| {
+            AppError::InvalidRequest("extraction_method is required.".to_string())
+        })?)
+        .map_err(map_pdf_error)?;
     let rows_text = upload
         .rows
         .as_deref()
@@ -165,8 +163,9 @@ pub async fn confirm_pdf_import(
     {
         return Err(AppError::Conflict {
             code: "duplicate_import",
-            message: "This identical PDF file has already been imported. Confirm to import it again."
-                .to_string(),
+            message:
+                "This identical PDF file has already been imported. Confirm to import it again."
+                    .to_string(),
             details: None,
         });
     }
@@ -177,8 +176,9 @@ pub async fn confirm_pdf_import(
             "extraction_method does not match the server extraction result.".to_string(),
         ));
     }
-    let page_count = i32::try_from(extraction.page_count)
-        .map_err(|_| AppError::Internal("PDF page count exceeds the supported range.".to_string()))?;
+    let page_count = i32::try_from(extraction.page_count).map_err(|_| {
+        AppError::Internal("PDF page count exceeds the supported range.".to_string())
+    })?;
     let mapping_json = rows_to_csv(upload.kind, &rows)?;
     let options = CsvImportOptions {
         mapping: Default::default(),
@@ -326,12 +326,11 @@ async fn extract(
     kind: PdfKind,
     bytes: Vec<u8>,
 ) -> Result<PdfExtraction, AppError> {
-    let engine = state
-        .pdf_engine
-        .clone()
-        .ok_or_else(|| AppError::ServiceUnavailable(
+    let engine = state.pdf_engine.clone().ok_or_else(|| {
+        AppError::ServiceUnavailable(
             "PDF processing is not configured on this API instance.".to_string(),
-        ))?;
+        )
+    })?;
     let limits = state.pdf_limits.clone();
     let input = PdfInput { kind, bytes };
     tokio::task::spawn_blocking(move || engine.extract(&input, &limits))
@@ -421,9 +420,9 @@ fn is_pdf_content_type(content_type: &str) -> bool {
 
 fn map_pdf_error(error: PdfError) -> AppError {
     match error {
-        PdfError::NotPdf => AppError::UnsupportedMediaType(
-            "The uploaded file is not a valid PDF.".to_string(),
-        ),
+        PdfError::NotPdf => {
+            AppError::UnsupportedMediaType("The uploaded file is not a valid PDF.".to_string())
+        }
         PdfError::PageLimit(limit) => {
             AppError::PayloadTooLarge(format!("The PDF exceeds the {limit}-page limit."))
         }

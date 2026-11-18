@@ -1,4 +1,4 @@
-export const LEGAL_VERSION = '1.2';
+export const LEGAL_VERSION = '1.3';
 export const LEGAL_EFFECTIVE_DATE = '18 November 2026';
 export const REPOSITORY_ISSUES_URL = 'https://github.com/akashkko/reconly/issues';
 export const SECURITY_POLICY_URL = 'https://github.com/akashkko/reconly/blob/main/SECURITY.md';

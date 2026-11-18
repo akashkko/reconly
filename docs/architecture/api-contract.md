@@ -68,6 +68,9 @@ Success `201`:
   "failed_rows": 0,
   "status": "completed",
   "file_hash": "sha256-hex",
+  "source_format": "csv",
+  "extraction_method": null,
+  "source_page_count": null,
   "created_at": "2026-11-12T10:00:00Z"
 }
 ```
@@ -79,7 +82,8 @@ failure `422` uses the error envelope with `details.errors[]` containing `row`,
 
 `GET /api/v1/imports?kind=invoice&page=1&page_size=25` returns
 `{ items, total, page, page_size }`; each item includes filename, kind, row
-counts, status and creation time.
+counts, status, source format, extraction method/page count for PDFs, and
+creation time.
 
 ### Import templates
 
@@ -278,6 +282,37 @@ resolution.
 `POST /api/v1/exceptions/{id}/notes` body `{"body":"..."}` appends an
 investigation note.
 
+## PDF imports
+
+PDF preview and confirmation require `imports.create`. The raw PDF is processed
+in temporary storage and never persisted.
+
+`POST /api/v1/imports/pdf/preview` - `multipart/form-data`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kind` | text | yes | `invoice` or `payment` |
+| `file` | file | yes | `.pdf`, maximum 10 MB and 25 pages |
+
+The response includes `page_count`, `extraction_method` (`text`, `ocr` or
+`mixed`), `duplicate`, warnings and rows. Each row includes business fields,
+`row_index`, `source_page`, `confidence`, `field_confidence` and warnings.
+Preview persists nothing.
+
+`POST /api/v1/imports/pdf` - `multipart/form-data`
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `kind` | text | yes | `invoice` or `payment` |
+| `file` | file | yes | The same PDF |
+| `rows` | text | yes | JSON array of reviewed business rows |
+| `extraction_method` | text | yes | `text`, `ocr` or `mixed` |
+| `force_duplicate` | text | no | `true` to import a previously seen hash |
+
+Confirm returns the standard `ImportResponse` with `source_format: "pdf"`,
+`extraction_method` and `source_page_count`. Encrypted or unusable PDFs return
+`422`, page/size limits return `413`, and unavailable OCR binaries return `503`.
+
 ## Analytics
 
 `GET /api/v1/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD&currency=MYR`
@@ -314,7 +349,13 @@ performed.
   ],
   "discrepancy_breakdown": [{ "status": "amount_discrepancy", "count": 1 }],
   "outstanding_exposure": [{ "status": "amount_discrepancy", "amount": "25.00" }],
-  "monthly_performance": [{ "month": "2026-11-01", "matched": 3, "exceptions": 8 }],
+  "monthly_performance": [{
+    "month": "2026-11-01",
+    "matched": 3,
+    "exceptions": 8,
+    "matched_value": "5200.00",
+    "unmatched_value": "3100.00"
+  }],
   "sufficient_history": false
 }
 ```
@@ -322,7 +363,9 @@ performed.
 - `matched_value.series` is one point per run day with a matched value in the
   selected currency; days without activity are omitted.
 - `activity` and `monthly_performance` are sparse buckets. No zero-filled
-  trend is fabricated.
+  trend is fabricated. `monthly_performance[].matched_value` and
+  `unmatched_value` are decimal strings in the selected currency; counts remain
+  available for review tooltips.
 - `outstanding_exposure` amounts are defined as: amount discrepancy = absolute
   variance; missing payment / duplicate invoice / supplier mismatch / currency
   mismatch / date discrepancy = invoice amount; unmatched payment / duplicate

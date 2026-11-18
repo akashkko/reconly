@@ -7,9 +7,7 @@ use tempfile::tempdir;
 use wait_timeout::ChildExt;
 
 use super::engine::PdfEngine;
-use super::types::{
-    ExtractionMethod, PdfError, PdfExtraction, PdfInput, PdfLimits,
-};
+use super::types::{ExtractionMethod, PdfError, PdfExtraction, PdfInput, PdfLimits};
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(90);
 const MIN_TEXT_CHARS: usize = 80;
@@ -18,21 +16,14 @@ const MIN_TEXT_CHARS: usize = 80;
 pub struct SystemPdfEngine;
 
 impl PdfEngine for SystemPdfEngine {
-    fn extract(
-        &self,
-        input: &PdfInput,
-        limits: &PdfLimits,
-    ) -> Result<PdfExtraction, PdfError> {
+    fn extract(&self, input: &PdfInput, limits: &PdfLimits) -> Result<PdfExtraction, PdfError> {
         validate_pdf_magic(&input.bytes)?;
         let temp = tempdir().map_err(|error| PdfError::Unavailable(error.to_string()))?;
         let input_path = temp.path().join("source.pdf");
         fs::write(&input_path, &input.bytes)
             .map_err(|error| PdfError::Unavailable(error.to_string()))?;
 
-        let info = run(
-            command("pdfinfo").arg(&input_path),
-            "pdfinfo",
-        )?;
+        let info = run(command("pdfinfo").arg(&input_path), "pdfinfo")?;
         let info_text = String::from_utf8_lossy(&info.stdout);
         let page_count = parse_page_count(&info_text)?;
         if page_count == 0 {
@@ -50,7 +41,11 @@ impl PdfEngine for SystemPdfEngine {
         let mut used_text = false;
         for page in 1..=page_count {
             let text = extract_text_page(&input_path, page)?;
-            let page_text = if text.trim().chars().filter(|character| !character.is_whitespace()).count()
+            let page_text = if text
+                .trim()
+                .chars()
+                .filter(|character| !character.is_whitespace())
+                .count()
                 >= MIN_TEXT_CHARS
                 && looks_useful(&text)
             {
@@ -194,9 +189,11 @@ fn looks_useful(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     let has_number = text.chars().any(|character| character.is_ascii_digit());
     has_number
-        && ["invoice", "total", "amount", "payment", "date", "supplier", "vendor"]
-            .iter()
-            .any(|word| lower.contains(word))
+        && [
+            "invoice", "total", "amount", "payment", "date", "supplier", "vendor",
+        ]
+        .iter()
+        .any(|word| lower.contains(word))
 }
 
 pub fn validate_pdf_input(bytes: &[u8]) -> Result<(), PdfError> {

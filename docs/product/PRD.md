@@ -110,6 +110,7 @@ Full statements and acceptance criteria: [requirements.md](requirements.md)
 ### 7.1 In scope
 
 - Uploading invoice and payment CSV files up to 10 MB and 10,000 data rows.
+- Uploading invoice and payment PDFs with reviewed text/OCR extraction.
 - Canonical column headers plus optional user-supplied column mapping and date
   format.
 - Deterministic matching with the seven-rule decision order defined in
@@ -119,6 +120,7 @@ Full statements and acceptance criteria: [requirements.md](requirements.md)
   tolerance 0–2 decimal places (default 0.00).
 - Persisted reconciliation history and detail views.
 - CSV export with spreadsheet formula-injection protection.
+- Monthly matched and unmatched value analytics by currency.
 - Authenticated, organization-scoped web dashboard and REST API, with Clerk
   sign-in and five fixed roles.
 - Docker-based local development, health endpoint and OpenAPI description.
@@ -129,7 +131,6 @@ Full statements and acceptance criteria: [requirements.md](requirements.md)
 | --- | --- |
 | Accounting, ERP or bank integrations | Requires vendor-specific connectors and credentials; not needed to prove the reconciliation workflow |
 | Bank APIs and automatic statement feeds | Expands scope into connectivity and consent management |
-| OCR / document ingestion | CSV-only MVP; invoices are structured exports |
 | Payment execution or approval | Reconly is not a payment product and must not move money |
 | LLM/AI features | Deterministic explainability first; see [ADR-0004](../decisions/ADR-0004-ai-integration.md) for the future advisory boundary |
 | Microservices, Kubernetes, queues, distributed processing | A single API and database comfortably handle the MVP workload |

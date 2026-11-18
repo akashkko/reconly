@@ -69,7 +69,7 @@ application roles.
 
 | System | Relationship | Data exchanged | Notes |
 | --- | --- | --- | --- |
-| Browser | Runtime client | Clerk sessions, CSV files, JSON API payloads, CSV downloads | Untrusted input; bearer token required |
+| Browser | Runtime client | Clerk sessions, CSV/PDF files, JSON API payloads, CSV downloads | Untrusted input; bearer token required |
 | Vercel | Hosting | Static SPA assets | No financial data stored; build-time `VITE_API_URL` |
 | Render | Hosting | API container traffic | Environment-provided secrets |
 | Neon | Hosting | PostgreSQL connection and backups | Managed database; TLS required |
@@ -83,7 +83,6 @@ application roles.
 - Accounting systems, ERPs or bookkeeping platforms.
 - Payment providers or payment execution rails.
 - Email, messaging or notification services.
-- OCR/document-processing services.
 - LLM or AI providers (see [ADR-0004](../decisions/ADR-0004-ai-integration.md)).
 
 ## 5. Trust boundaries
@@ -91,7 +90,7 @@ application roles.
 ```mermaid
 flowchart TB
     subgraph TB1["TB1 — Untrusted client zone"]
-        Browser["Browser / user input<br/>CSV content, form values"]
+        Browser["Browser / user input<br/>CSV/PDF content, form values"]
     end
     subgraph TB2["TB2 — Application zone"]
         Api["Axum API<br/>validation, orchestration"]
@@ -127,7 +126,7 @@ flowchart TB
 | --- | --- | --- |
 | Supplier names, invoice/payment references | Business confidential | Not logged; stored in PostgreSQL; returned only to the caller |
 | Amounts, currencies, dates | Financial | Exact decimal handling; not logged; string transport |
-| Uploaded CSV files | Confidential | Parsed in memory; raw file bytes are not stored |
+| Uploaded CSV/PDF files | Confidential | CSV parsed in memory; PDF text/OCR processed in temporary files; raw files are not stored |
 | Reconciliation reports | Confidential evidence | Persisted immutably; exported on request |
 | Configuration/secrets | Secret | Environment variables only; never committed or returned |
 
@@ -135,7 +134,7 @@ flowchart TB
 
 ### In scope
 
-- CSV-only ingestion of supplier invoices and payments.
+- CSV and reviewed PDF ingestion of supplier invoices and payments.
 - Deterministic matching, duplicate detection, discrepancy classification,
   ambiguous/missing/unmatched reporting.
 - Persisted reconciliation history and CSV export.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 1.2 |
+| Version | 1.3 |
 | Effective date | 18 November 2026 |
 | Status | Portfolio/demo notice |
 | Review status | Not legal advice; professional review required before commercial use |
