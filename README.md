@@ -12,7 +12,8 @@ ambiguous matches. Every finding carries its matching evidence.
 [![React](https://img.shields.io/badge/React-18-149eca?logo=react)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?logo=postgresql)](https://www.postgresql.org/)
 
-<img width="1901" height="937" alt="image" src="https://github.com/user-attachments/assets/c5977044-065d-4cd5-91a5-d198492f5499" />
+<img width="1660" height="907" alt="image" src="https://github.com/user-attachments/assets/2b7a557b-58f9-483f-be9a-1854c393c47d" />
+
 
 
 ## What it does
