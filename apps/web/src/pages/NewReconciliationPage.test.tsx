@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +63,70 @@ describe('NewReconciliationPage', () => {
   beforeEach(() => {
     vi.mocked(previewPdfImport).mockReset();
     vi.mocked(previewPdfImport).mockResolvedValue(pdfPreview);
+  });
+
+  it('exposes one uniquely named browse button per upload section', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+
+    const invoiceButton = screen.getByRole('button', {
+      name: 'Browse supplier invoice files',
+    });
+    const paymentButton = screen.getByRole('button', { name: 'Browse payment files' });
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+
+    expect(inputs).toHaveLength(2);
+    expect(invoiceButton).not.toBe(paymentButton);
+    expect(inputs[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(inputs[1]).toHaveAttribute('aria-hidden', 'true');
+
+    const invoiceClick = vi.spyOn(inputs[0]!, 'click');
+    const paymentClick = vi.spyOn(inputs[1]!, 'click');
+    await user.click(invoiceButton);
+    expect(invoiceClick).toHaveBeenCalledTimes(1);
+
+    invoiceButton.focus();
+    await user.keyboard('{Enter}');
+    expect(invoiceClick).toHaveBeenCalledTimes(2);
+
+    paymentButton.focus();
+    await user.keyboard(' ');
+    expect(paymentClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the correct input for each section', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const invoiceClick = vi.spyOn(inputs[0]!, 'click');
+    const paymentClick = vi.spyOn(inputs[1]!, 'click');
+
+    await user.click(screen.getByRole('button', { name: 'Browse supplier invoice files' }));
+    await user.click(screen.getByRole('button', { name: 'Browse payment files' }));
+
+    expect(invoiceClick).toHaveBeenCalledTimes(1);
+    expect(paymentClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps drag-and-drop on the section dropzone', async () => {
+    const { container } = renderPage();
+    const invoiceButton = screen.getByRole('button', {
+      name: 'Browse supplier invoice files',
+    });
+    const dropzone = invoiceButton.closest('.border-dashed');
+    expect(dropzone).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.drop(dropzone!, {
+        dataTransfer: {
+          files: [new File(['%PDF-1.7'], 'invoice.pdf', { type: 'application/pdf' })],
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(previewPdfImport).toHaveBeenCalledWith('invoice', expect.any(File));
+    expect(container.querySelectorAll('input[type="file"]')).toHaveLength(2);
   });
 
   it('auto-detects a PDF without a source toggle', async () => {
