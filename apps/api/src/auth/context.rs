@@ -39,7 +39,9 @@ impl OrgContext {
         } else {
             Err(AppError::Forbidden {
                 code: "forbidden",
-                message: "You do not have permission to perform this action.".to_string(),
+                message: format!(
+                    "You do not have permission to perform this action. Required permission: {permission}."
+                ),
             })
         }
     }
@@ -86,17 +88,18 @@ impl FromRequestParts<AppState> for OrgContext {
         let user = AuthUser::from_request_parts(parts, state).await?;
 
         if matches!(state.auth.mode, AuthMode::Test) {
+            let role = state.auth.test_role.clone();
             return Ok(Self {
                 user_id: user.user_id,
                 clerk_user_id: user.clerk_user_id,
                 organization_id: state.auth.test_organization_id,
                 clerk_org_id: "test-org".to_string(),
                 membership_id: Uuid::nil(),
-                role: "OWNER".to_string(),
-                permissions: permissions_for("OWNER")
+                permissions: permissions_for(&role)
                     .into_iter()
                     .map(ToOwned::to_owned)
                     .collect(),
+                role,
             });
         }
 

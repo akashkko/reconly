@@ -51,9 +51,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useLanguage();
   const auth = useAppAuth();
   const permissions = auth.me?.organization?.permissions ?? [];
-  const navigation = NAVIGATION.filter(
-    (item) => item.to !== '/settings/members' || permissions.includes('members.read'),
-  );
+  const navigation = NAVIGATION.filter((item) => {
+    if (item.to === '/settings/members') {
+      return permissions.includes('members.read');
+    }
+    if (item.to === '/reconciliations/new') {
+      return permissions.includes('imports.create');
+    }
+    return true;
+  });
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">

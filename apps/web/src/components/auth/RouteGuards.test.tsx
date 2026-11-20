@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import { RequireAuth, RequireOrganization } from '@/components/auth/RouteGuards';
+import { RequireAuth, RequireOrganization, RequirePermission } from '@/components/auth/RouteGuards';
 import { ApiClientError } from '@/lib/api';
 import { AppAuthContext, defaultAuthValue, type AppAuthValue } from '@/lib/auth/context';
 import type { MeResponse } from '@/types';
@@ -70,7 +70,25 @@ function renderGuard(value: AppAuthValue, path: string, guard: 'auth' | 'organiz
     </AppAuthContext.Provider>,
   );
 }
-
+function renderPermissionGuard(value: AppAuthValue, permission = 'imports.create') {
+  return render(
+    <AppAuthContext.Provider value={value}>
+      <MemoryRouter initialEntries={['/reconciliations/new']}>
+        <Routes>
+          <Route path="/access-denied" element={<div>Access denied</div>} />
+          <Route
+            path="*"
+            element={
+              <RequirePermission permission={permission}>
+                <div>Protected content</div>
+              </RequirePermission>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </AppAuthContext.Provider>,
+  );
+}
 describe('RequireAuth', () => {
   it('renders for a signed-in user', () => {
     renderGuard(signedIn, '/reconciliations/abc?tab=1', 'auth');
@@ -151,6 +169,48 @@ describe('RequireOrganization', () => {
       '/',
       'organization',
     );
+    expect(screen.getByText('Protected content')).toBeInTheDocument();
+  });
+});
+
+describe('RequirePermission', () => {
+  it('renders when the active role has the required permission', () => {
+    renderPermissionGuard(
+      authValue({
+        ...signedIn,
+        me: {
+          ...provisionedMe,
+          organization: { ...provisionedMe.organization!, permissions: ['imports.create'] },
+        },
+        meLoading: false,
+        meError: null,
+      }),
+    );
+    expect(screen.getByText('Protected content')).toBeInTheDocument();
+  });
+
+  it('redirects to access denied when the role lacks the permission', () => {
+    renderPermissionGuard(
+      authValue({
+        ...signedIn,
+        me: {
+          ...provisionedMe,
+          organization: { ...provisionedMe.organization!, permissions: ['imports.read'] },
+        },
+        meLoading: false,
+        meError: null,
+      }),
+    );
+    expect(screen.getByText('Access denied')).toBeInTheDocument();
+  });
+
+  it('waits while the local membership is verified', () => {
+    renderPermissionGuard(authValue({ ...signedIn, meLoading: true, me: null }));
+    expect(screen.getByRole('status')).toHaveTextContent(/checking your permissions/i);
+  });
+
+  it('allows the local fallback when Clerk is not configured', () => {
+    renderPermissionGuard(authValue({ ...defaultAuthValue, clerkEnabled: false }));
     expect(screen.getByText('Protected content')).toBeInTheDocument();
   });
 });

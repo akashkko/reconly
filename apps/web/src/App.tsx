@@ -1,5 +1,9 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { RequireAuth, RequireOrganization } from '@/components/auth/RouteGuards';
+import {
+  RequireAuth,
+  RequireOrganization,
+  RequirePermission,
+} from '@/components/auth/RouteGuards';
 import { LegalShell } from '@/components/legal/LegalShell';
 import { AppShell } from '@/components/layout/AppShell';
 import { AccessDeniedPage } from '@/pages/AccessDeniedPage';
@@ -67,7 +71,14 @@ export default function App() {
           <Route path="reports" element={<ReportsPage />} />
           <Route path="records/:recordType/:id" element={<RecordDetailPage />} />
           <Route path="reconciliations" element={<HistoryPage />} />
-          <Route path="reconciliations/new" element={<NewReconciliationPage />} />
+          <Route
+            path="reconciliations/new"
+            element={
+              <RequirePermission permission="imports.create">
+                <NewReconciliationPage />
+              </RequirePermission>
+            }
+          />
           <Route path="reconciliations/compare" element={<ComparePage />} />
           <Route path="reconciliations/:id" element={<ReconciliationDetailPage />} />
           <Route path="settings/members" element={<MembersPage />} />

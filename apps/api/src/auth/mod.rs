@@ -75,6 +75,7 @@ pub struct AuthState {
     pub docs_enabled: bool,
     pub maintenance: bool,
     pub test_organization_id: Uuid,
+    pub test_role: String,
     pub legacy_clerk_org_id: Option<String>,
     pub webhook_secret: Option<String>,
     pub ops_rate: Arc<Mutex<HashMap<String, (Instant, u32)>>>,
@@ -135,6 +136,7 @@ impl AuthState {
                     docs_enabled: config.api_docs_enabled,
                     maintenance: config.maintenance_mode,
                     test_organization_id: LEGACY_ORGANIZATION_ID,
+                    test_role: "OWNER".to_string(),
                     legacy_clerk_org_id: config.legacy_clerk_org_id.clone(),
                     webhook_secret: config.clerk_webhook_secret.clone(),
                     ops_rate: new_ops_rate(),
@@ -155,6 +157,7 @@ impl AuthState {
             docs_enabled: config.api_docs_enabled,
             maintenance: config.maintenance_mode,
             test_organization_id: LEGACY_ORGANIZATION_ID,
+            test_role: "OWNER".to_string(),
             legacy_clerk_org_id: config.legacy_clerk_org_id.clone(),
             webhook_secret: config.clerk_webhook_secret.clone(),
             ops_rate: new_ops_rate(),
@@ -174,6 +177,7 @@ impl AuthState {
             docs_enabled: false,
             maintenance: false,
             test_organization_id: LEGACY_ORGANIZATION_ID,
+            test_role: "OWNER".to_string(),
             legacy_clerk_org_id: None,
             webhook_secret: Some("whsec_dGVzdC1zZWNyZXQ=".to_string()),
             ops_rate: new_ops_rate(),
@@ -183,6 +187,12 @@ impl AuthState {
     pub fn test_for_organization(organization_id: Uuid) -> Self {
         let mut state = Self::test();
         state.test_organization_id = organization_id;
+        state
+    }
+
+    pub fn test_with_role(role: &str) -> Self {
+        let mut state = Self::test();
+        state.test_role = role.to_string();
         state
     }
 
@@ -196,6 +206,7 @@ impl AuthState {
             docs_enabled: false,
             maintenance: false,
             test_organization_id: LEGACY_ORGANIZATION_ID,
+            test_role: "OWNER".to_string(),
             legacy_clerk_org_id: None,
             webhook_secret: None,
             ops_rate: new_ops_rate(),

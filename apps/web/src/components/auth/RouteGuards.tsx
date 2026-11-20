@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAppAuth } from '@/lib/auth/context';
+import { hasPermission } from '@/lib/auth/roles';
 
 function AuthLoading({ label }: { label: string }) {
   return (
@@ -89,6 +90,30 @@ export function RequireOrganization({ children }: { children: ReactNode }) {
     !auth.me.organization.role
   ) {
     return <Navigate to="/onboarding/organization" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+export function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: string;
+  children: ReactNode;
+}) {
+  const auth = useAppAuth();
+
+  if (!auth.clerkEnabled) {
+    return <>{children}</>;
+  }
+
+  if (auth.meLoading || (!auth.me && !auth.meError)) {
+    return <AuthLoading label="Checking your permissions..." />;
+  }
+
+  if (!hasPermission(auth.me?.organization?.permissions ?? [], permission)) {
+    return <Navigate to="/access-denied" replace />;
   }
 
   return <>{children}</>;
