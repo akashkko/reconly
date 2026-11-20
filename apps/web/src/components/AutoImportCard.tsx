@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { FileSpreadsheet, FileText, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FileMappingCard } from '@/components/FileMappingCard';
@@ -42,9 +42,16 @@ export function AutoImportCard({
 }: AutoImportCardProps) {
   const { t } = useLanguage();
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const isInvoice = kind === 'invoice';
   const title = isInvoice ? t('Supplier invoices') : t('Payments');
+  const browseLabel = isInvoice
+    ? t('Browse supplier invoice files')
+    : t('Browse payment files');
+  const replaceLabel = isInvoice
+    ? t('Replace supplier invoice file')
+    : t('Replace payment file');
 
   return (
     <div className="space-y-3">
@@ -77,10 +84,13 @@ export function AutoImportCard({
         )}
       >
         <input
+          ref={inputRef}
           id={inputId}
           type="file"
           accept=".csv,.pdf,text/csv,application/pdf"
           className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
           onChange={(event) => {
             const selected = event.target.files?.[0] ?? null;
             onFileSelected(selected);
@@ -112,13 +122,16 @@ export function AutoImportCard({
               </>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <label
-                htmlFor={inputId}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary"
+              <button
+                type="button"
+                aria-controls={inputId}
+                aria-label={file ? replaceLabel : browseLabel}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-[12px] font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => inputRef.current?.click()}
               >
                 <Upload aria-hidden="true" className="h-3.5 w-3.5" />
                 {file ? t('Replace file') : t('Browse files')}
-              </label>
+              </button>
               {file ? (
                 <Button
                   size="sm"
