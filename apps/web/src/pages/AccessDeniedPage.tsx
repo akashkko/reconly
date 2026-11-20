@@ -11,8 +11,8 @@ export function AccessDeniedPage() {
         </span>
         <h1 className="mt-4 text-[22px] font-semibold tracking-tight">Access denied</h1>
         <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-          This organization exists, but your account does not have an active Reconly membership for
-          it. Ask an owner to invite you, or switch to another organization.
+          Your account does not have permission to access this page or perform this action. Ask an
+          owner to review your role, or switch to another organization.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Link to="/" className={buttonVariants()}>

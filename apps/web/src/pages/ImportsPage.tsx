@@ -34,6 +34,8 @@ import {
   listImportTemplates,
   listImports,
 } from '@/lib/api';
+import { useAppAuth } from '@/lib/auth/context';
+import { hasPermission } from '@/lib/auth/roles';
 import { buildColumnMapping } from '@/lib/csv';
 import { formatDateTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n';
@@ -335,8 +337,14 @@ function ImportUploader({
 
 export function ImportsPage() {
   const { t } = useLanguage();
+  const auth = useAppAuth();
+  const canImport = hasPermission(auth.me?.organization?.permissions ?? [], 'imports.create');
+  const visibleTabs = canImport ? TABS : TABS.filter((tab) => tab.value === 'history');
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as Tab) || 'history';
+  const requestedTab = (searchParams.get('tab') as Tab) || 'history';
+  const activeTab = visibleTabs.some((tab) => tab.value === requestedTab)
+    ? requestedTab
+    : 'history';
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
   const [templates, setTemplates] = useState<ImportTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -408,7 +416,7 @@ export function ImportsPage() {
       </div>
 
       <div className="flex gap-1 rounded-lg border border-border bg-card p-1">
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <button
             key={tab.value}
             type="button"
@@ -447,9 +455,11 @@ export function ImportsPage() {
             <p className="mt-1 text-[12px] text-muted-foreground">
               {t('Upload a CSV or PDF from the Upload tab to start building import history.')}
             </p>
-            <Button variant="outline" size="sm" className="mt-4" onClick={() => setTab('upload')}>
-              {t('Upload a file')}
-            </Button>
+            {canImport ? (
+              <Button variant="outline" size="sm" className="mt-4" onClick={() => setTab('upload')}>
+                {t('Upload a file')}
+              </Button>
+            ) : null}
           </div>
         ) : (
           <HistoryTable items={history} />

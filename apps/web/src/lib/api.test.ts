@@ -9,8 +9,10 @@ import {
   getValidationErrors,
   listExceptions,
   listReconciliations,
+  previewPdfImport,
   reportUrl,
   searchRecords,
+  setAuthTokenGetter,
 } from './api';
 import type { ReconciliationDetail, ReconciliationListItem, Summary } from '@/types';
 
@@ -73,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setAuthTokenGetter(null);
   vi.unstubAllGlobals();
 });
 
@@ -147,6 +150,37 @@ describe('createImport', () => {
     expect(getValidationErrors(error)).toEqual([
       { row: 3, field: 'amount', message: "amount 'abc' is not a valid decimal" },
     ]);
+  });
+});
+
+describe('previewPdfImport', () => {
+  it('sends the Clerk bearer token with the multipart request', async () => {
+    setAuthTokenGetter(async () => 'clerk-session-token');
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        kind: 'invoice',
+        original_filename: 'invoice.pdf',
+        file_hash: 'hash',
+        page_count: 1,
+        extraction_method: 'text',
+        duplicate: false,
+        warnings: [],
+        rows: [],
+      }),
+    );
+
+    await previewPdfImport('invoice', new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' }));
+
+    const call = fetchMock.mock.calls[0];
+    expect(call).toBeDefined();
+    if (!call) {
+      throw new Error('fetch was not called');
+    }
+    const [url, init] = call as [string, RequestInit];
+    expect(url).toBe('/api/v1/imports/pdf/preview');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeInstanceOf(FormData);
+    expect(init.headers).toEqual({ Authorization: 'Bearer clerk-session-token' });
   });
 });
 
